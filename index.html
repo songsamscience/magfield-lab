@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<meta name="version" content="1.0">
+<meta name="version" content="3.1">
 <meta name="theme-color" id="metaTheme" content="#0b1217">
 <meta name="description" content="막대자석과 전류가 흐르는 코일 주위에 나침반을 놓아 자기장의 방향을 관찰하고, 앙페르의 오른손 법칙으로 직선 도선 둘레의 자기장과 코일의 N극·S극을 찾아보는 중학교 과학 가상실험실">
 <meta property="og:title" content="송쌤과학 가상실험실 | 전류가 만드는 자기장">
@@ -659,8 +659,8 @@ figure.mini{margin:0;position:sticky;top:8px;border:1px solid var(--line-1);bord
    좌표: 1 유닛 = 1 mm, SVG 좌표(x 오른쪽, y 아래) · 북쪽 = 화면 위(−y)
    자기장 단위: G(가우스). 1 G = 0.1 mT
    ════════════════════════════════════════════════════════════════════ */
-const APP_VERSION = '1.0';
-const APP_DATE = '2026-09-26';
+const APP_VERSION = '3.1';
+const APP_DATE = '2026-10-03';
 
 const EARTH_G = 0.3;                       // 우리나라 지구 자기장 수평 성분 ≈ 0.3 G(30 μT)
 const COIL = { N: 16, a: 22, p: 6, wire: 2.4 };   // 16번 감은 코일 · 반지름 22 mm · 한 바퀴 간격 6 mm → 길이 96 mm
@@ -1717,40 +1717,22 @@ class ElectroScene {
 const MIN_CHARS = 20;
 const QUESTIONS = [
   {
-    id: 'q1', title: '막대자석 주위의 자기장 방향', src: '교과서 그림 ‘막대자석 주위의 자기장’ — (가)·(나) 위치의 나침반',
-    q: '막대자석 주위의 (가)와 (나) 위치에 나침반을 놓았다. 두 나침반 바늘의 N극이 가리키는 방향을 예측해 보고, 막대자석 주위에서 자기장의 방향이 어떻게 나타나는지 설명해 보자.',
-    hint: '간이 실험에서 (가)·(나) 나침반의 바늘을 끌어 돌려 예측한 뒤 ‘확인하기’를 눌러 보세요. 바로 옆을 지나는 자기력선의 화살표와 바늘의 N극(빨간 쪽)을 견주어 보세요.',
-    model: '(가)와 (나)의 나침반 바늘 N극은 그 자리를 지나는 <mark>자기력선의 화살표 방향</mark>을 가리킨다. 자기장의 방향은 그 자리에 놓은 <mark>나침반 바늘의 N극이 가리키는 방향</mark>이다. 막대자석 주위에서 자기장은 <mark>N극에서 나와 S극으로 들어가는 방향</mark>으로 나타나므로, N극 쪽에 있는 (나)의 바늘은 N극에서 멀어지는 쪽을, S극 쪽에 있는 (가)의 바늘은 S극으로 향하는 쪽을 가리킨다.',
-  },
-  {
     id: 'q2', title: '전류의 방향을 바꾸면', src: '교과서 탐구 정리하기 — 코일에 흐르는 전류의 방향을 바꾸면 나침반 바늘은 어떻게 변하는가?',
     q: '전류가 흐르는 코일 주위에 나침반을 놓았다. 전원 장치의 (+)극과 (−)극에 연결된 두 전선을 서로 바꾸어 코일에 흐르는 전류의 방향을 바꾸면 나침반 바늘은 어떻게 변하는지 쓰고, 그 까닭을 자기장과 관련지어 설명해 보자.',
     hint: '간이 실험에서 ‘스위치 닫기’를 누르고 코일 양 끝 나침반의 N극 방향을 본 다음, ‘전선 바꾸어 연결’을 눌러 같은 나침반이 어느 쪽으로 돌아가는지 비교해 보세요.',
-    model: '전류의 방향을 바꾸면 나침반 바늘의 N극이 <mark>처음과 반대쪽으로 돌아간다</mark>. 코일에 전류가 흐르면 코일 주위에 자기장이 생기는데, 전류의 방향이 바뀌면 <mark>자기장의 방향도 반대로 바뀌기</mark> 때문이다. 그래서 코일의 <mark>N극과 S극도 서로 바뀐다</mark>.',
+    model: '전류의 방향을 바꾸면 나침반 바늘의 N극이 <mark>처음 돌아간 쪽과 반대쪽으로 돌아간다</mark>. 코일에 흐르는 전류의 방향이 바뀌면 코일 주위에 생기는 <mark>자기장의 방향도 반대로 바뀌어</mark> 코일의 <mark>N극과 S극이 서로 바뀌기</mark> 때문이다.',
   },
   {
     id: 'q3', title: '나침반 바늘을 더 많이 움직이려면', src: '교과서 탐구 정리하기 · 스스로 평가 — 코일 옆 나침반 바늘의 움직임을 크게 하는 방법',
     q: '코일에 흐르는 전류의 세기가 커지면 코일 옆에 놓인 나침반 바늘은 어떻게 변하는가? 이를 바탕으로 전류가 흐르는 코일 옆에 놓인 나침반 바늘의 움직임을 크게 하는 방법을 설명해 보자.',
-    hint: '간이 실험에서 ‘전류 세기’ 손잡이를 0.5 A에서 3.0 A까지 옮기며 ‘북쪽에서 돌아간 각’을 읽어 보세요. 나침반을 코일 끝 쪽으로 끌어 가까이 가져가 보기도 하세요.',
-    model: '전류의 세기가 커지면 나침반 바늘이 <mark>북쪽에서 더 많이 돌아간다</mark>. 코일에 흐르는 전류가 셀수록 코일 주위에 생기는 <mark>자기장이 세지기</mark> 때문이다. 따라서 나침반 바늘의 움직임을 크게 하려면 <mark>코일에 흐르는 전류를 세게</mark> 하거나, 자기장이 더 센 곳인 <mark>코일 가까이</mark>에 나침반을 놓으면 된다.',
-  },
-  {
-    id: 'q4', title: '전류의 세기와 클립이 받는 자기력', src: '교과서 탐구 결론 도출 — 코일에 흐르는 전류의 세기와 클립이 받는 자기력의 관계',
-    q: '클립을 스탠드에 실로 매달아 코일 끝 가까이 두고 스위치를 닫았다. 코일에 흐르는 전류의 세기를 세게 했을 때와 약하게 했을 때 클립의 움직임을 비교하고, 전류의 세기와 클립이 받는 자기력의 관계를 설명해 보자.',
-    hint: '간이 실험에서 ‘스위치 닫기’를 누른 뒤 ‘전류 세기’ 손잡이를 옮기며, 클립 옆에 적힌 ‘끌려간 거리’가 어떻게 달라지는지 보세요.',
-    model: '코일에 흐르는 <mark>전류의 세기가 셀수록 클립이 코일 쪽으로 더 많이 끌려온다</mark>. 전류가 셀수록 코일 주위에 생기는 <mark>자기장이 세지고</mark>, 그만큼 클립이 받는 <mark>자기력도 커지기</mark> 때문이다. 전류가 약하면 클립은 조금만 끌려오고, 스위치를 열어 전류가 흐르지 않으면 클립은 제자리로 돌아간다.',
-  },
-  {
-    id: 'q5', title: '전선 아래 나침반이 움직이는 까닭', src: '교과서 스스로 평가 · 외르스테드의 발견 — 전류가 흐르는 전선 아래에 놓인 나침반',
-    q: '남북 방향으로 걸친 곧은 전선 바로 아래에 나침반을 두고 전선에 전류를 흐르게 하였다. 전류가 흐르는 전선 아래에 놓인 나침반 바늘이 움직이는 까닭을 설명해 보자.',
-    hint: '간이 실험에서 ‘스위치 닫기’를 눌러 바늘을 보고, ‘전류 방향 바꾸기’를 눌러 바늘이 어느 쪽으로 돌아가는지 비교해 보세요. 스위치를 다시 열었을 때의 바늘도 확인해 보세요.',
-    model: '<mark>전류가 흐르는 전선 주위에 자기장이 생겨</mark> 나침반 바늘이 <mark>자기력을 받기</mark> 때문이다. 나침반 바늘도 작은 자석이어서 전선 주위에 생긴 자기장의 방향으로 돌아간다. 그래서 전류가 흐르지 않으면 바늘은 다시 북쪽을 가리키고, 전류의 방향을 바꾸면 바늘은 <mark>반대쪽으로</mark> 돌아간다.',
+    hint: '간이 실험에서 ‘전류 세기’ 손잡이를 0.5 A에서 3.0 A까지 옮기며 그림 아래 문장의 ‘나침반 바늘:’ 뒤에 나오는 각도가 어떻게 달라지는지 읽어 보세요. 나침반을 코일 끝 쪽으로 끌어 ‘코일 끝에서 나침반 중심까지’ 거리를 줄여 보기도 하세요.',
+    model: '전류의 세기가 커지면 코일 주위의 <mark>자기장이 세져</mark> 나침반 바늘이 <mark>북쪽에서 더 많이 돌아간다</mark>. 따라서 바늘의 움직임을 크게 하려면 <mark>코일에 흐르는 전류를 세게</mark> 하거나, 자기장이 더 센 곳인 <mark>코일 가까이</mark>에 나침반을 놓으면 된다.',
   },
   {
     id: 'q6', title: '서로 끌어당기는 두 코일', src: '교과서 스스로 확인하기(사고력) — 나란히 놓인 코일 (가)와 (나)',
     q: '코일 (가)와 (나)가 나란히 놓여 있다. 코일 (가)에는 화살표 방향으로 전류가 흐르고, 두 코일 사이에는 서로 끌어당기는 방향으로 자기력이 작용한다. 코일 (나)에는 어느 방향으로 전류가 흐를지 설명해 보자.',
-    hint: '오른손 네 손가락을 (가)의 전류 화살표 방향으로 감아쥐고 엄지가 가리키는 쪽을 찾아보세요. 간이 실험에서 ‘(나)의 전류’를 ↓·↑로 바꾸며 두 코일 사이의 자기력선과 ‘N극·S극 보기’를 확인해 보세요.',
-    model: '코일 (나)에는 <mark>(가)와 같은 방향</mark>으로 전류가 흘러야 한다. 오른손 네 손가락을 (가)의 전류 방향으로 감아쥐면 엄지가 (나) 쪽을 가리키므로, (가)는 <mark>(나)와 마주 보는 끝이 N극</mark>이 된다. 서로 끌어당기려면 (나)의 마주 보는 끝은 <mark>S극</mark>이어야 하므로, (나)도 엄지가 같은 쪽을 가리키도록 (가)와 같은 방향으로 전류가 흘러야 한다.',
+    hint: '오른손 네 손가락을 (가)의 전류 화살표 방향으로 감아쥐고 엄지가 가리키는 쪽을 찾아보세요. 간이 실험에서 ‘↓ 방향’과 ‘↑ 방향’ 버튼으로 (나)의 전류를 바꾸며 두 코일 사이의 자기력선을 보고, ‘N극·S극 보기’도 눌러 확인해 보세요.',
+    model: '코일 (나)에는 <mark>(가)와 같은 방향</mark>으로 전류가 흐른다. 오른손 네 손가락을 (가)의 전류 방향으로 감아쥐면 엄지가 (나) 쪽을 가리키므로, (가)는 <mark>(나)와 마주 보는 끝이 N극</mark>이 된다. 두 코일이 서로 끌어당기려면 (나)의 마주 보는 끝이 <mark>S극</mark>이어야 하므로, (나)도 엄지가 (가)와 같은 쪽을 가리키도록 (가)와 같은 방향으로 전류가 흘러야 한다.',
   },
 ];
 
@@ -1911,7 +1893,7 @@ const THEORY = [
     id: 'oersted', k: '전류', title: '전류가 만드는 자기장',
     def: '전류가 흐르는 전선 주위에는 자기장이 생겨요. 덴마크의 과학자 외르스테드가 실험 중에 전선 옆 나침반 바늘이 움직이는 것을 보고 발견했어요.',
     pts: ['전류가 흐를 때만 자기장이 생겨요. 전류를 끊으면 나침반 바늘은 다시 북쪽을 가리켜요.', '전류의 방향을 바꾸면 자기장의 방향도 반대로 바뀌어요.', '나침반 바늘도 작은 자석이라서 자기장 속에서 자기력을 받아 돌아가요.'],
-    link: '탐구 질문 5번의 간이 실험에서 곧은 전선 아래 나침반으로 확인할 수 있어요.',
+    link: '‘코일’ 화면 위쪽의 ‘앙페르 오른손 법칙’ 창을 열고 ‘① 직선 도선’에서 ‘전류 방향 바꾸기’를 눌러 확인할 수 있어요.',
     fig: host => new Scene(host, { board: { w: 230, h: 150 }, region: [-120, -72, 240, 144], north: true, compassR: 14, straight: [{ x: 0, y1: -58, y2: 58, h: 10, I: 2, dir: 1, on: true }], compasses: [{ x: 0, y: 0 }], ariaLabel: '전류가 흐르는 곧은 전선 아래의 나침반' }),
   },
   {
@@ -2576,7 +2558,7 @@ function openHelp() {
     <li>자기 센서는 지구 자기장을 빼고 코일이 만든 자기장 중 코일 축 방향 성분만 mT(1 mT = 10 G)로 보여 줘요.</li>
     <li>자기력선은 자기장의 방향을 따라 그린 설명 그림이에요. 코일의 자기력선 수는 전류 세기에 맞춰 늘려 그려 촘촘함으로 세기를 나타냈어요.</li>
     <li>철가루: 판을 치면 자기장이 센 곳의 철가루일수록 자기장 방향으로 늘어서요(약 0.1 G부터 늘어서기 시작해 2 G쯤이면 거의 다 늘어서는 교육용 단순화). 철가루가 극 쪽으로 모여드는 움직임은 넣지 않았어요.</li>
-    <li>곧은 전선(탐구 질문 5): 나침반 위 10 mm 높이, 2 A — 전선 바로 아래 자기장은 약 0.4 G예요.</li>
+    <li>곧은 전선(원리 카드 ‘전류가 만드는 자기장’ 그림): 나침반 위 10 mm 높이, 2 A — 전선 바로 아래 자기장은 약 0.4 G예요.</li>
     <li>전자석: 실 길이 70 mm, 클립 8 × 26 mm. 클립이 받는 힘은 코일 끝 자기장의 세기가 가까울수록 커지는 정도로 계산해 전류의 방향과 관계없고, 철심은 코일 끝의 자기장을 약 2배로 키우는 것으로 단순화했어요.</li></ul>
     <h3>기록과 개인정보</h3>
     <p>정보는 서버로 전송되지 않아요. 기본적으로 현재 브라우저 세션에서만 사용하며, ‘이 기기에서 이어하기’를 선택한 경우에만 이 기기에 저장됩니다. 테마 설정만 이 기기에 남아요.</p>
@@ -2592,10 +2574,10 @@ function learnSummary() {
   if (student.sid || student.name) items.push('학번·이름');
   if (sensorRec.length) items.push(`자기 센서 기록 ${sensorRec.length}개`);
   if (clipRec.length) items.push(`클립 기록 ${clipRec.length}개`);
-  if (Object.values(answers).some(v => v)) items.push('처음 쓴 답안');
-  if (Object.values(revisions).some(v => v)) items.push('다시 쓴 답안');
-  if (Object.keys(locks).length) items.push('모범 답안 잠금');
-  if (Object.keys(hints).length) items.push('힌트 기록');
+  if (QUESTIONS.some(q => answers[q.id])) items.push('처음 쓴 답안');
+  if (QUESTIONS.some(q => revisions[q.id])) items.push('다시 쓴 답안');
+  if (QUESTIONS.some(q => locks[q.id])) items.push('모범 답안 잠금');
+  if (QUESTIONS.some(q => hints[q.id])) items.push('힌트 기록');
   if (!items.length) items.push('지금은 저장된 학습 기록이 없어요');
   return items;
 }
@@ -2640,7 +2622,7 @@ function askStudent(purpose, cb) {
         student = { sid: withName ? sid : '', name: withName ? name : '', asked: true, keep: keep && withName && !!sid };
         store.set('student', student);
         closeModal();
-        if (hadP && !sensorRec.length && !clipRec.length && !Object.values(answers).some(v => v)) toast('이 기기에 남긴 지난 기록이 있어요.', { action: '지난 기록 이어하기', onAction: () => restoreKept(sid) });
+        if (hadP && !sensorRec.length && !clipRec.length && !QUESTIONS.some(q => answers[q.id])) toast('이 기기에 남긴 지난 기록이 있어요.', { action: '지난 기록 이어하기', onAction: () => restoreKept(sid) });
         cb();
       };
       $('#sidOk').onclick = () => done(true);
@@ -2803,7 +2785,7 @@ function openReport() {
       $('#rpPrint').onclick = () => {
         const o = { rec: !!($('#opRec') && $('#opRec').checked), ans: $('#opAns').checked && !$('#opAns').disabled, model: $('#opModel').checked };
         if (!o.rec && !o.ans && !o.model) { toast('인쇄할 내용을 하나 이상 골라 주세요.'); return; }
-        closeModal(); askStudent('report', () => printDoc(reportHtml(o), `${LAB_FILE}_리포트_${student.sid}_${student.name}`));
+        closeModal(); askStudent('report', () => printDoc(reportHtml(o), `${LAB_FILE}_${student.sid}_${student.name}_${todayStr()}`));
       };
       $('#wsPrint').onclick = () => { const t = $('#opTeacher').checked; closeModal(); printDoc(worksheetHtml(t), `${LAB_FILE}_학습지${t ? '_교사용' : ''}`); };
     },
@@ -2851,7 +2833,7 @@ function printDoc(html, title) {
   const pv = $('#printview'), oldTitle = document.title, oldTheme = document.documentElement.dataset.theme;
   document.documentElement.dataset.theme = 'light';
   pv.innerHTML = html;
-  document.title = title.replace(/[\\/:*?"<>|\s]/g, '');
+  document.title = title.replace(/[\\/:*?"<>|\s\u0000-\u001f\u007f-\u009f]/g, '');   // 파일 이름에 못 쓰는 글자·공백·제어 문자는 지움(구분자 _ 유지)
   printRestore = () => { document.title = oldTitle; document.documentElement.dataset.theme = oldTheme; pv.innerHTML = ''; printRestore = null; };
   setTimeout(() => { window.print(); }, 80);
 }
