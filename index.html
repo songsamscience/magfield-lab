@@ -311,6 +311,7 @@ input[type=range]{width:100%;height:28px;margin:4px 0 0;background:transparent;c
 .ht-field{fill:var(--field-text)}.ht-cur{fill:var(--cur-text)}.ht-idle{fill:var(--text-1)}
 .hand.idle>g{opacity:.55}
 .filings{fill:none;stroke:var(--filing);stroke-width:.55;stroke-linecap:round}
+.tap-ring{fill:none;stroke:var(--accent);stroke-width:.9;pointer-events:none}
 .fl{fill:none;stroke:var(--field);stroke-width:.75;stroke-linejoin:round;opacity:.95}
 .fl-in{stroke-dasharray:2 1.8;opacity:.75}
 .fl-ar{fill:var(--field)}
@@ -5968,7 +5969,7 @@ class Board3D {
     M.filing.color.copy(c.filing); M.hole.color.copy(c.hole);
     M.cur.color.copy(c.cur); M.curEdge.color.copy(c.cur).multiplyScalar(light ? .28 : .22);
     M.field.color.copy(c.field); M.fieldIn.color.copy(c.field).lerp(new T.Color('#ffffff'), .55); M.fieldAr.color.copy(c.field);
-    M.trail.color.copy(c.trail);
+    M.trail.color.copy(c.trail); if (M.tap) M.tap.color.copy(c.trail);
     M.poleN.color.copy(c.magN); M.poleS.color.copy(c.magS);
     M.poleN.opacity = M.poleS.opacity = light ? .3 : .36;
     this.key.intensity = light ? 1.45 : 1.8; this.hemi.intensity = light ? .45 : .45;   // 위에서 내려다볼 때 윗면 색이 바래지 않게 Electro3D보다 조금 어둡게
@@ -6437,11 +6438,11 @@ class Board3D {
   _updFilings(f, m) {
     const tm = this._tmp, n = f.n | 0;
     if (!this.fil || this.filCap < n) { if (this.fil) this._disposeMesh(this.fil); this.filCap = n; this.fil = this._inst(this.filGeo, this.M.filing, n, this.gFx); this.fil.receiveShadow = true; }
-    const X = f.X, Y = f.Y, A = f.A, Ln = f.Ln, im = this.fil; let k = 0;
+    const X = f.X, Y = f.Y, A = f.A, Ln = f.Ln, Z = f.Z, im = this.fil; let k = 0;
     tm.p.y = .13; tm.q.set(0, 0, 0, 1); tm.s.set(1, 1, 1);
     for (let i = 0; i < n; i++) {
       const x = X[i], y = Y[i]; if (this._underMagnet(m, x, y, 1)) continue;
-      const h = -A[i] / 2; tm.p.x = x; tm.p.z = y; tm.q.y = Math.sin(h); tm.q.w = Math.cos(h); tm.s.x = Ln[i];
+      const h = -A[i] / 2; tm.p.x = x; tm.p.z = y; tm.p.y = Z ? .13 + Z[i] : .13; tm.q.y = Math.sin(h); tm.q.w = Math.cos(h); tm.s.x = Ln[i];
       tm.m.compose(tm.p, tm.q, tm.s); im.setMatrixAt(k++, tm.m);
     }
     im.count = k; im.instanceMatrix.needsUpdate = true; this.dirty = true;
@@ -6539,6 +6540,17 @@ class Board3D {
     const f = st.filings, fOn = !!(f && f.on && f.n);
     if (fOn && (!k.fOn || f.stamp !== k.fStamp || f.n !== k.fN || magMoved)) { k.fStamp = f.stamp; k.fN = f.n; this._updFilings(f, m); }
     if (fOn !== !!k.fOn) { k.fOn = fOn; if (this.fil) this.fil.visible = fOn; this.dirty = true; }
+    /* 판을 톡 친 자리: 번져 나가는 고리 */
+    const tf = st.tapFx;
+    if (tf) {
+      if (!this.tapRing) {
+        const T = this.T, rg = new T.RingGeometry(.88, 1, 64); rg.rotateX(-Math.PI / 2);
+        this.M.tap = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }); this.M.tap.color.copy(this.col.trail);
+        this.tapRing = this._mesh(rg, this.M.tap, this.gFx, 0, .35, 0, false); this.tapRing.renderOrder = 6;
+      }
+      const e = 1 - Math.pow(1 - tf.k, 3), r = 3 + 34 * e;
+      this.tapRing.position.set(tf.x, .35, tf.y); this.tapRing.scale.set(r, 1, r); this.M.tap.opacity = .8 * (1 - tf.k); this.tapRing.visible = true; this.dirty = true;
+    } else if (this.tapRing && this.tapRing.visible) { this.tapRing.visible = false; this.dirty = true; }
     /* 자기력선 */
     const ln = st.lines, lOn = !!(ln && ln.on);
     if (lOn !== !!k.lOn || (lOn && ln.stamp !== k.lStamp) || (lOn && this._lineW !== (this.w < 560))) { k.lOn = lOn; k.lStamp = lOn ? ln.stamp : null; this._lineW = this.w < 560; this._buildLines(lOn ? ln : null, m); }
@@ -6737,6 +6749,10 @@ class Board3D {
         const d = down; down = null;
         if (!d || d.multi || !e.isPrimary || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 5) return;
         if (d.hit && d.hit.kind === 'switch') { const h = this._pick(e); if (h && h.kind === 'switch' && typeof this.cfg.onSwitchClick === 'function') this.cfg.onSwitchClick(); }
+        else if (!d.hit && typeof this.cfg.onBoardTap === 'function') {
+          const pt = this._in.pt, G = this.G;
+          if (this._onPlane(e, 0, pt) && Math.abs(pt.x) <= G.bw / 2 && Math.abs(pt.z) <= G.bh / 2) { try { this.cfg.onBoardTap(pt.x, pt.z); } catch (err) { if (global.console) console.error(err); } }
+        }
       },
       cancel: (e) => { if (this.drag && e.pointerId === this.drag.id) endDrag(e, true); down = null; },
       lostcap: (e) => { if (this.drag && e.pointerId === this.drag.id) endDrag(e, true); },
@@ -6850,7 +6866,7 @@ HAND_EM.src = "data:image/webp;base64,UklGRjY6AQBXRUJQVlA4WAoAAAAQAAAA9wIAAQMAQU
    좌표: 1 유닛 = 1 mm, SVG 좌표(x 오른쪽, y 아래) · 북쪽 = 화면 위(−y)
    자기장 단위: G(가우스). 1 G = 0.1 mT
    ════════════════════════════════════════════════════════════════════ */
-const APP_VERSION = '3.3';
+const APP_VERSION = '3.4';
 const APP_DATE = '2026-11-17';
 
 const EARTH_G = 0.3;                       // 우리나라 지구 자기장 수평 성분 ≈ 0.3 G(30 μT)
@@ -7372,10 +7388,14 @@ class Scene {
     if (!this.filPath) this.filPath = el('path', { class: 'filings' }, this.gFil);
     this.filPath.setAttribute('d', d);
   }
-  /* 판을 톡톡 치면: 자기장이 센 곳의 철가루일수록 자기장 방향(선의 방향 · 180° 구분 없음)으로 늘어선다 */
-  tapFilings() {
+  /* 판을 톡톡 치면: 판이 떨려 철가루가 잠깐 들썩이고(자리·각도 흔들림, 3D에서는 살짝 튀어 오름) 가라앉으며,
+     자기장이 센 곳의 철가루일수록 자기장 방향(선의 방향 · 180° 구분 없음)으로 늘어선다.
+     at = 판을 누른 자리 {x, y} — 떨림이 그 자리에서 퍼져 나가고 고리가 번진다(단추로 치면 판 가운데에서 퍼지고 고리는 없음) */
+  tapFilings(at) {
     if (!this.fil) this.makeFilings();
-    const f = this.fil, from = Float32Array.from(f.A), to = new Float32Array(f.n);
+    const f = this.fil, P = this.filAnim && this.filAnim.fil === f ? this.filAnim : null;
+    if (P && P.bX) { f.X.set(P.bX); f.Y.set(P.bY); }      // 흔들리는 도중에 또 치면 제자리에서 다시 시작
+    const from = Float32Array.from(f.A), to = new Float32Array(f.n);
     for (let i = 0; i < f.n; i++) {
       const b = this.F.src(f.X[i], f.Y[i]), mag = Math.hypot(b[0], b[1]);
       const k = smooth(clamp(Math.log10(Math.max(mag, 1e-6) / 0.1) / 1.3, 0, 1));   // 교육용 단순화: 0.1 G 아래는 거의 그대로, 2 G 이상이면 거의 모두 늘어선다
@@ -7383,7 +7403,18 @@ class Scene {
       const jitter = (f.rnd() - .5) * (1 - k) * 0.5 + (f.rnd() - .5) * 0.1;   // 약한 곳은 칠 때마다 조금씩만 가지런해진다
       to[i] = from[i] + d * (k * 0.9) + jitter;
     }
-    this.filAnim = { from, to, t: 0, T: RM() ? 0.001 : 0.42 };
+    const n = f.n, rm = RM(), ox = at ? at.x : 0, oy = at ? at.y : 0;
+    const bX = Float32Array.from(f.X), bY = Float32Array.from(f.Y), dl = new Float32Array(n), ph = new Float32Array(n), ux = new Float32Array(n), uy = new Float32Array(n), amp = new Float32Array(n);
+    let maxDl = 0;
+    for (let i = 0; i < n; i++) {
+      const r = Math.hypot(bX[i] - ox, bY[i] - oy), a = f.rnd() * Math.PI * 2;
+      dl[i] = r / 1100; if (dl[i] > maxDl) maxDl = dl[i];     // 떨림이 퍼져 나가는 시간(눈에 보이게 느리게)
+      amp[i] = 0.6 + 0.6 * Math.exp(-r / 70);                  // 누른 자리 가까이일수록 크게 흔들린다
+      ph[i] = f.rnd() * Math.PI * 2; ux[i] = Math.cos(a); uy[i] = Math.sin(a);
+    }
+    this.filAnim = { fil: f, from, to, bX, bY, dl, ph, ux, uy, amp, t: 0, T: rm ? 0 : maxDl + 0.8, rm };
+    if (this.tapFx && this.tapFx.g) this.tapFx.g.remove();
+    this.tapFx = rm || !at ? null : { x: at.x, y: at.y, t: 0, T: 0.6 };
     this.dirty = true;
   }
 
@@ -7536,7 +7567,11 @@ class Scene {
         cg.classList.add('lift'); cg.parentNode.appendChild(cg);
       } else if (mg && this.cfg.drag.magnet && this.magnet.present) {
         drag = { kind: 'mag', dx: this.magnet.x - p.x, dy: this.magnet.y - p.y }; mg.classList.add('lift');
-      } else return;
+      } else {
+        const b = this.cfg.board;   // 빈 판을 누르면 = 판을 톡 친다(호스트가 철가루를 뿌렸을 때만 받는다)
+        if (this.cfg.onBoardTap && b && Math.abs(p.x) <= b.w / 2 && Math.abs(p.y) <= b.h / 2) this.cfg.onBoardTap(p.x, p.y);
+        return;
+      }
       e.preventDefault(); svg.setPointerCapture(e.pointerId); this.dragging = true;
     });
     svg.addEventListener('pointermove', e => {
@@ -7617,9 +7652,34 @@ class Scene {
       o.th = wrapAng(o.th); o.nd.setAttribute('transform', `rotate(${f1(o.th * DEG)})`); busy = true;
     }
     if (this.filAnim) {
-      const A = this.filAnim; A.t += dt; const k = clamp(A.t / A.T, 0, 1), e = 1 - Math.pow(1 - k, 3);
-      for (let i = 0; i < this.fil.n; i++) this.fil.A[i] = A.from[i] + (A.to[i] - A.from[i]) * e;
-      this.drawFilings(); if (k >= 1) this.filAnim = null; busy = true;
+      const A = this.filAnim, f = this.fil;
+      if (!f || A.fil !== f) { this.filAnim = null; if (f) f.Z = null; }     // 그사이 철가루를 새로 뿌렸으면 그만
+      else {
+        A.t += dt;
+        if (A.rm || A.t >= A.T) { f.X.set(A.bX); f.Y.set(A.bY); f.A.set(A.to); f.Z = null; this.filAnim = null; }
+        else {
+          const Z = f.Z || (f.Z = new Float32Array(f.n));
+          for (let i = 0; i < f.n; i++) {
+            const tau = A.t - A.dl[i];
+            if (tau <= 0) { f.X[i] = A.bX[i]; f.Y[i] = A.bY[i]; f.A[i] = A.from[i]; Z[i] = 0; continue; }
+            const env = Math.exp(-tau / 0.16) * A.amp[i], k = Math.min(1, tau / 0.5), e = 1 - Math.pow(1 - k, 3), w = A.ph[i], s = Math.sin(tau * 88 + w) * env * 1.1;
+            f.X[i] = A.bX[i] + A.ux[i] * s; f.Y[i] = A.bY[i] + A.uy[i] * s;                                   // 판이 떨려 자리가 흔들리고
+            f.A[i] = A.from[i] + (A.to[i] - A.from[i]) * e + Math.sin(tau * 63 + 2 * w) * env * 0.5;     // 이리저리 돌다가 늘어서며
+            Z[i] = Math.abs(Math.sin(tau * 44 + w)) * env * 1.6;                                         // 살짝 튀어 오른다(3D)
+          }
+        }
+        this.drawFilings(); busy = true;
+      }
+    }
+    if (this.tapFx) {
+      const R = this.tapFx; R.t += dt; const k = R.t / R.T;
+      if (k >= 1) { if (R.g) R.g.remove(); this.tapFx = null; }
+      else {
+        if (!R.g) R.g = el('circle', { class: 'tap-ring', cx: f1(R.x), cy: f1(R.y) }, this.gFil);
+        const e = 1 - Math.pow(1 - k, 3);
+        R.g.setAttribute('r', f1(3 + 34 * e)); R.g.style.opacity = (0.8 * (1 - k)).toFixed(3);
+      }
+      busy = true;
     }
     const flowing = [...this.coils, ...this.straight].filter(c => c.on && c.I > 0 && c.g);
     if (flowing.length && !RM()) {
@@ -8305,7 +8365,7 @@ function makeScene(id) {
       board: { w: 300, h: 200 }, region: [-160, -110, 320, 220], regionNarrow: [-154, -106, 308, 212], seed: 7,
       magnet: { x: 0, y: 0, ang: 0 }, drag: { magnet: true, compass: true }, compasses: MAG_LAYOUTS[MAGV.layout],
       lines: MAGV.lines, filings: MAGV.filings, trail: MAGV.trail, earth: MAGV.earth,
-      ariaLabel: '위에서 본 아크릴판 위의 막대자석과 나침반', onChange: magChanged,
+      ariaLabel: '위에서 본 아크릴판 위의 막대자석과 나침반', onChange: magChanged, onBoardTap: (x, y) => boardTap('magnet', x, y),
     });
     sc.settle();
   } else if (id === 'coil') {
@@ -8313,7 +8373,7 @@ function makeScene(id) {
       board: { w: 270, h: 212 }, region: [-146, -117, 292, 230], regionNarrow: [-140, -114, 280, 224], seed: 11,
       coils: [{ x: 0, y: COIL_Y, I: CO.I, dir: CO.dir, on: CO.on }], drag: { compass: true }, compasses: COIL_COMPASSES,
       sensor: { x: 18, y: COIL_Y }, filRegion: [-104, COIL_Y - 70, 104, COIL_Y + 66], lines: CO.lines, filings: CO.filings, poles: CO.poles, hand: CO.hand, earth: CO.earth, charge: CO.charge,
-      ariaLabel: '위에서 본 코일 실험 장치 — 아크릴판을 꿰뚫고 감긴 코일과 나침반 8개', onChange: coilChanged,
+      ariaLabel: '위에서 본 코일 실험 장치 — 아크릴판을 꿰뚫고 감긴 코일과 나침반 8개', onChange: coilChanged, onBoardTap: (x, y) => boardTap('coil', x, y),
     });
     sc.setProbe(CO.sensor);
     sc.settle();
@@ -8389,7 +8449,7 @@ function renderPanel() {
         <div class="row" id="trailRow" ${MAGV.trail ? '' : 'hidden'}><button class="btn ghost" data-act="clearTrail">${icon('trash')}<span>자취 지우기</span></button></div></section>
       <section class="sec"><div class="sec-h"><h3>보기</h3></div>
         ${tog('lines', MAGV.lines, 'lines', '자기력선', '자기장의 모양을 선으로 보여 줘요')}
-        ${tog('filings', MAGV.filings, 'filings', '철가루 뿌리기', '뿌린 뒤 판을 톡톡 쳐요')}
+        ${tog('filings', MAGV.filings, 'filings', '철가루 뿌리기', '뿌린 뒤 판을 눌러 톡톡 쳐요')}
         <div class="row" id="tapRow" ${MAGV.filings ? '' : 'hidden'}><button class="btn" data-act="tap">${icon('tap')}<span>판 톡톡 치기</span></button></div>
         ${tog('earth', MAGV.earth, 'earth', '지구 자기장', '끄면 자석의 자기장만 남아요')}</section>`;
   } else if (id === 'coil') {
@@ -8397,7 +8457,7 @@ function renderPanel() {
       ${chargeHtml(CO)}
       <section class="sec"><div class="sec-h"><h3>보기</h3><button class="linkbtn" data-theory="coil">${icon('book')}원리</button></div>
         ${tog('lines', CO.lines, 'lines', '자기력선')}
-        ${tog('filings', CO.filings, 'filings', '철가루 뿌리기')}
+        ${tog('filings', CO.filings, 'filings', '철가루 뿌리기', '뿌린 뒤 판을 눌러 톡톡 쳐요')}
         <div class="row" id="tapRow" ${CO.filings ? '' : 'hidden'}><button class="btn" data-act="tap">${icon('tap')}<span>판 톡톡 치기</span></button></div>
         ${tog('poles', CO.poles, 'poles', 'N극·S극 보기')}
         ${tog('hand', CO.hand, 'hand', '오른손 법칙', '네 손가락 = 전류, 엄지 = 자기장')}
@@ -8450,6 +8510,7 @@ function syncPanel() {
   });
   const tr = $('#trailRow'); if (tr) tr.hidden = !MAGV.trail;
   const tp = $('#tapRow'); if (tp) tp.hidden = !(S.screen === 'magnet' ? MAGV.filings : CO.filings);
+  for (const id in bdView.v) { const V = bdView.v[id]; if (V.tip) setT(V.tip, bdView.tipText(id)); }
   const ss = $('#sensorSec'); if (ss) ss.hidden = !CO.sensor;
 }
 function syncAll() { syncPanel(); syncChip(); syncObs(); syncReadouts(true); }
@@ -8467,7 +8528,7 @@ function obsText() {
   if (S.screen === 'magnet') {
     const m = scenes.magnet.magnet;
     if (!m.present) return MAGV.earth ? '자석을 치웠어요. 나침반 바늘이 모두 북쪽을 가리켜요 — 지구 자기장의 방향이에요.' : '자석을 치웠어요. 지구 자기장도 꺼 두어서 바늘이 처음 방향 그대로 멈춰 있어요.';
-    if (MAGV.filings && !MAGV.tapped) return '철가루를 뿌렸어요. ‘판 톡톡 치기’를 눌러 철가루가 어떻게 늘어서는지 보세요.';
+    if (MAGV.filings && !MAGV.tapped) return '철가루를 뿌렸어요. 판을 톡톡 누르거나 ‘판 톡톡 치기’를 눌러 철가루가 어떻게 늘어서는지 보세요.';
     if (MAGV.filings) return '판을 톡톡 치자 철가루가 자석 둘레에 곡선을 그리며 늘어섰어요. 자석을 옮기면 한 번 더 쳐 보세요.';
     if (MAGV.layout === 'one') return MAGV.trail ? '나침반을 바늘 N극이 가리키는 쪽으로 조금씩 옮겨 보세요. 남은 화살표를 이으면 자기력선이 돼요.' : '나침반을 끌고 다니며 바늘이 어떻게 도는지 보세요. ‘나침반 자취’를 켜면 지나간 자리에 방향이 남아요.';
     return '나침반 바늘의 N극(빨간 쪽)이 가리키는 방향이 그 자리의 자기장 방향이에요. 자석이나 나침반을 끌어 옮겨 보세요.';
@@ -8476,6 +8537,7 @@ function obsText() {
     if (!CO.on) return CO.earth ? '스위치가 열려 있어 코일에 전류가 흐르지 않아요. 나침반 바늘은 모두 북쪽을 가리켜요 — ‘스위치 닫기’를 눌러 보세요.' : '스위치가 열려 있어요. 지구 자기장을 꺼 두어 바늘이 처음 방향 그대로 멈춰 있어요.';
     let t = `코일에 ${fixA(CO.I)} A의 전류가 흘러요. 코일 양 끝 나침반의 N극이 어느 쪽을 향하는지 보세요.`;
     if (CO.poles) t = `코일에 ${fixA(CO.I)} A의 전류가 흘러요 — 지금 코일의 ${CO.dir > 0 ? '오른쪽' : '왼쪽'} 끝이 N극, ${CO.dir > 0 ? '왼쪽' : '오른쪽'} 끝이 S극이에요.`;
+    if (CO.filings && !CO.tapped) t = `코일에 ${fixA(CO.I)} A의 전류가 흘러요. 판을 톡톡 누르거나 ‘판 톡톡 치기’를 눌러 철가루가 코일 둘레에 어떻게 늘어서는지 보세요.`;
     if (CO.tOn > 25) t = '관찰한 뒤에는 스위치를 열어 두세요 — 전류가 오래 흐르면 코일이 뜨거워져요. ' + t;
     return t;
   }
@@ -8609,6 +8671,10 @@ const emView = {
 const bdView = {
   v: {},   // id → { host, sw, cam, tip, b3, failed, mode }
   st(id) { return id === 'coil' ? CO : MAGV; },
+  tipText(id) {
+    if (id === 'magnet' ? MAGV.filings : CO.filings) return '판을 톡 누르면 철가루가 흔들리며 늘어서요 · 빈 곳을 끌면 돌아가요';
+    return id === 'coil' ? '빈 곳을 끌면 돌아가고, 나침반·센서는 끌어서 옮겨요' : '빈 곳을 끌면 돌아가고, 자석·나침반은 끌어서 옮겨요';
+  },
   state(id) {
     const sc = scenes[id]; if (!sc) return null;
     const st = this.st(id);
@@ -8617,6 +8683,7 @@ const bdView = {
       filings: { on: !!sc.cfg.filings, stamp: sc.filStamp || 0, ...(sc.fil || { n: 0 }) },
       lines: { on: !!sc.cfg.lines, stamp: sc.lineStamp || 0, list: sc.line3d ? sc.line3d.list : [], arrows: sc.line3d ? sc.line3d.arrows : [] },
       trail: { on: !!sc.cfg.trail, stamp: sc.trailStamp || 0, list: sc.trail },
+      tapFx: sc.tapFx ? { x: sc.tapFx.x, y: sc.tapFx.y, k: Math.min(1, sc.tapFx.t / sc.tapFx.T) } : null,
       coils: sc.coils, charge: sc.cfg.charge || 'cur', poles: !!sc.cfg.poles, hand: !!sc.cfg.hand,
       probe: sc.probe ? { on: !!CO.sensor, x: sc.probe.x, y: sc.probe.y, label: `${fmtProbe(sc.probeValue())} mT` } : null,
       sw: id === 'coil' ? { on: CO.on, I: CO.I, dir: CO.dir } : null,
@@ -8643,7 +8710,7 @@ const bdView = {
       V.cam = document.createElement('div'); V.cam.className = 'em-camsw'; V.cam.setAttribute('role', 'group'); V.cam.setAttribute('aria-label', '3D로 보는 방향');
       V.cam.innerHTML = `<button data-bdcam="iso" data-bdid="${id}">비스듬히</button><button data-bdcam="top" data-bdid="${id}">위</button><button data-bdcam="front" data-bdid="${id}">정면</button>`;
       V.tip = document.createElement('div'); V.tip.className = 'em-tip';
-      V.tip.textContent = id === 'coil' ? '빈 곳을 끌면 돌아가고, 나침반·센서는 끌어서 옮겨요' : '빈 곳을 끌면 돌아가고, 자석·나침반은 끌어서 옮겨요';
+      V.tip.textContent = this.tipText(id);
       stage.append(V.sw, V.cam, V.tip);
     }
     if (!V.b3 && !V.failed && typeof Board3D === 'function') {
@@ -8651,6 +8718,7 @@ const bdView = {
         V.b3 = new Board3D(V.host, {
           kind: id, getState: () => this.state(id), onDrag: e => this.drag(id, e),
           onSwitchClick: () => { if (S.screen === 'coil') setSwitch(!CO.on); },
+          onBoardTap: (x, y) => boardTap(id, x, y),
           theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', reduced: RM(), compassFace: typeof COMPASS_FACE === 'string' ? COMPASS_FACE : null,
           hand: typeof HAND_EM === 'object' ? { src: HAND_EM.src, anchor: { u: HAND_EM.ax / HAND_EM.iw, v: HAND_EM.ay / HAND_EM.ih }, widthMm: HAND_EM.w3d || HAND_EM.w } : null,
           ariaLabel: id === 'coil' ? '3D 코일 실험 장치 — 아크릴판을 꿰뚫고 감긴 코일, 나침반, 전원 장치의 (+)극과 (−)극, 스위치. 끌거나 방향키로 돌려 볼 수 있어요.' : '3D 막대자석 실험 — 아크릴판 위의 막대자석과 나침반. 끌거나 방향키로 돌려 볼 수 있어요.',
@@ -8800,11 +8868,18 @@ function clearProbeLane() {
     }
   }
 }
-function tapBoard() {
+function tapBoard(at) {
   const sc = scenes[S.screen]; if (!sc.tapFilings) return;
-  sc.tapFilings();
+  sc.tapFilings(at);
   if (S.screen === 'magnet') MAGV.tapped = true; else CO.tapped = true;
   syncObs();
+}
+/* 판(위에서 보기 · 3D)을 직접 누르면 = 판 톡톡 치기 — 철가루를 뿌렸을 때만 */
+let lastBoardTap = 0;
+function boardTap(id, x, y) {
+  if (S.screen !== id || !(id === 'magnet' ? MAGV.filings : CO.filings)) return;
+  const now = performance.now(); if (now - lastBoardTap < 140) return; lastBoardTap = now;
+  tapBoard({ x, y });
 }
 function resetBench() {
   const id = S.screen;
@@ -8995,7 +9070,7 @@ function openTheory(card) {
 function openHelp() {
   const body = `<div class="help-doc">
     <h3>이렇게 써요</h3>
-    <ol><li><b>막대자석</b> — 처음에는 <b>3D 입체</b>로 보여요(빈 곳을 끌면 돌아가고, ‘위에서 보기’로 바꿀 수 있어요). 자석과 나침반을 끌어 옮기며 바늘의 N극(빨간 쪽)이 가리키는 방향을 봐요. ‘자기력선’, ‘철가루 뿌리기 → 판 톡톡 치기’, ‘1개로 따라가기 + 나침반 자취’로 자기장의 모양을 찾아요.</li>
+    <ol><li><b>막대자석</b> — 처음에는 <b>3D 입체</b>로 보여요(빈 곳을 끌면 돌아가고, ‘위에서 보기’로 바꿀 수 있어요). 자석과 나침반을 끌어 옮기며 바늘의 N극(빨간 쪽)이 가리키는 방향을 봐요. ‘자기력선’, ‘철가루 뿌리기 → 판 톡톡 치기(판을 직접 눌러도 돼요)’, ‘1개로 따라가기 + 나침반 자취’로 자기장의 모양을 찾아요.</li>
     <li><b>코일</b> — 3D 입체에서는 아크릴판을 꿰뚫고 감긴 코일을 판 위아래로 돌려 보고, 전원 장치의 (+)극·(−)극과 스위치(눌러서 켜고 끔)도 볼 수 있어요. 오른쪽 전원 장치에서 ‘스위치 닫기’를 누르고, ‘전류 세기’와 ‘전선 바꾸어 연결’을 바꾸며 나침반 바늘을 봐요. ‘N극·S극 보기’, ‘오른손 법칙’, ‘자기 센서’로 확인해요. ‘전하의 이동’에서 <b>전류의 방향</b>(화살표)과 <b>전자의 이동 방향</b>(파란 점)을 하나씩 켜서 비교해요 — 둘은 함께 켜지지 않아요.</li>
     <li><b>전자석</b> — 실에 매단 클립을 코일 끝 가까이 두고 스위치를 닫아요. 전류 세기와 ‘철심 넣기’를 바꾸며 ‘끌려간 거리’를 기록해요. ‘막대자석’을 고르면 전선 연결과 자석 방향을 바꾸며 인력·척력을 비교해요. ‘자기력선’으로 자기장 모양도 볼 수 있어요. 처음에는 <b>3D 입체</b>로 보여요 — 끌어서 돌려 보면 전원 장치의 <b>(+)극·(−)극</b>과 스위치가 보이고, 3D 스위치를 눌러도 켜고 끌 수 있어요. 눈금을 읽을 때는 ‘옆에서 보기’를 눌러요. 위의 ‘앙페르 오른손 법칙’을 누르면 전류의 방향을 보고 N극이 어느 쪽 끝인지 예측한 뒤, 오른손 그림으로 확인해요.</li>
     <li><b>탐구 질문</b> — 간이 실험을 해 보고 내 문장으로 답해요. 모범 답안을 열면 처음 답안 잠금 · 아래에 다시 쓰기.</li></ol>
