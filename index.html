@@ -333,6 +333,20 @@ g:focus-visible>.focus-ring{opacity:1}
 .mag-hi{stroke:#fff;stroke-width:1;opacity:.35;stroke-linecap:round}
 .mag-seam{stroke:#000;stroke-width:.5;opacity:.25}
 .mag-t{font-size:11px;font-weight:800;fill:var(--mag-letter);text-anchor:middle;pointer-events:none}
+/* 두 자석: 자석 이름표(A·B) · 자기장 ≈ 0 표시 · 조작판 배치 단추 */
+.mag-tag-c{fill:#fff;stroke:#1d2328;stroke-opacity:.35;stroke-width:.5}
+.mag-tag-t{font-size:8.4px;font-weight:900;fill:#1d2328;text-anchor:middle;pointer-events:none}
+.null-ring{fill:none;stroke:var(--text-1);stroke-width:.7;stroke-dasharray:1.8 1.4;opacity:.85}
+.null-t{font-size:max(5.6px,calc(var(--px,0) * 11px));font-weight:800;fill:var(--text-1);text-anchor:middle;paint-order:stroke;stroke:var(--board);stroke-width:1.8;stroke-linejoin:round}
+.sub-lbl{font:600 12px/1.3 var(--font-ui);color:var(--text-3);margin:2px 0 6px}
+.twl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.twl.two-col{grid-template-columns:repeat(2,1fr)}
+.twl button{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:56px;padding:8px 4px 7px;border:1px solid var(--line-2);border-radius:var(--r-2);background:var(--surface-0);color:var(--text-2);font:600 12.5px/1.2 var(--font-ui);cursor:pointer}
+.twl button[aria-pressed="true"]{background:var(--surface-2);color:var(--text-1);font-weight:800;border-color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
+.twl svg{width:62px;height:22px;flex:none}
+.twl .mn{fill:var(--mag-n)}.twl .ms{fill:var(--mag-s)}.twl .ml{font:800 6px/1 var(--font-ui);fill:#fff;text-anchor:middle}
+.mag-ctl{display:flex;align-items:center;gap:8px;margin-top:8px}.mag-ctl .btn{flex:1;min-width:0}
+.mag-badge{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#fff;border:1px solid var(--line-2);color:#1d2328;font:900 13px/1 var(--font-ui)}
 
 /* 장면 글자: 좁은 화면에서 viewBox가 줄어도 화면 글자가 너무 작아지지 않게 (--px = 1 화면 px의 mm) */
 .cmp-label{font-size:max(7.4px,calc(var(--px,0) * 12px))}
@@ -532,6 +546,7 @@ figure.mini{margin:0;position:sticky;top:8px;border:1px solid var(--line-1);bord
 
 /* ── 넓은 화면 hover ── */
 @media (hover:hover) and (pointer:fine){
+  .twl button:not([aria-pressed="true"]):hover{background:var(--surface-2);color:var(--text-1)}
   .icon-btn:hover,.tab:not([aria-selected="true"]):hover,.tool:hover,.btn:not(.primary):not(:disabled):hover,.tog:hover,.social:hover,.linkbtn:hover,.xbtn:hover{background:var(--surface-2);color:var(--text-1)}
   .btn.primary:hover{filter:brightness(1.07)}
   .qcard summary:hover{background:var(--surface-2)}
@@ -668,6 +683,7 @@ figure.mini{margin:0;position:sticky;top:8px;border:1px solid var(--line-1);bord
         <button class="tool bh-cap" id="captureBtn" aria-label="실험 결과를 PNG 이미지로 저장 (C)" title="결과 저장 (C)"></button>
       </div>
       <div class="stage" id="stageMagnet"></div>
+      <div class="stage" id="stageTwo" hidden></div>
       <div class="stage" id="stageCoil" hidden></div>
       <div class="stage" id="stageElectro" hidden></div>
       <p class="obs" id="obs" aria-live="polite"></p>
@@ -5869,7 +5885,8 @@ class Board3D {
 
     this._readTheme(); this._materials(); this._environment(); this._lights();
     this._buildBoard(); this._buildCompassProto(); this._buildDecor();
-    if (st.magnet) this._buildMagnet();
+    const mags0 = st.magnets || (st.magnet ? [st.magnet] : []);
+    this.gMags = mags0.map(m => this._buildMagnet(m && m.tag)); this.gMag = this.gMags[0] || null;
     if (c0) {
       const sw = st.sw || c0; this.S.dir = (sw.dir != null ? sw.dir : c0.dir) < 0 ? -1 : 1; this.S.on = !!sw.on; this.swF = this.S.on ? 0 : 1;
       this._buildPSU(); this._buildSwitch(); this._buildCoil(); this._buildWires(); this._buildCharges(); this._buildPoles(); this._buildHand(); this._buildProbe();
@@ -6076,8 +6093,8 @@ class Board3D {
   }
 
   /* ───────── 막대자석 ───────── */
-  _buildMagnet() {
-    const T = this.T, M = this.M, g = this.gMag = new T.Group(); this.scene.add(g);
+  _buildMagnet(tag) {
+    const T = this.T, M = this.M, g = new T.Group(); this.scene.add(g);
     const half = (sx, mat, letter) => {
       this._mesh(this._rbox(MAG.L / 2, MAG.H, MAG.W, 1.2, .6), mat, g, sx * MAG.L / 4, 0, 0);
       const tex = this._canvasTex(96, 96, (x) => { x.fillStyle = '#fff'; x.font = '800 80px system-ui,"Malgun Gothic",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(letter, 48, 53); });
@@ -6087,7 +6104,14 @@ class Board3D {
     };
     half(1, M.magN, 'N'); half(-1, M.magS, 'S');
     this._mesh(new T.BoxGeometry(.7, MAG.H + .3, MAG.W + .3), M.seam, g, 0, MAG.H / 2, 0, false);
+    if (tag) {   // 자석 이름표(A·B) — 윗면 가운데, 자석이 돌아도 글자는 바로 서게(_sync에서 반대로 돌림)
+      const tex = this._canvasTex(96, 96, (x) => { x.fillStyle = '#fff'; x.beginPath(); x.arc(48, 48, 44, 0, TAU); x.fill(); x.strokeStyle = 'rgba(29,35,40,.35)'; x.lineWidth = 3; x.stroke(); x.fillStyle = '#1d2328'; x.font = '900 60px system-ui,"Malgun Gothic",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(tag, 48, 52); });
+      const tg = new T.PlaneGeometry(13, 13); tg.rotateX(-Math.PI / 2);
+      const tp = this._mesh(tg, new T.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthWrite: false }), g, 0, MAG.H + .45, 0, false);
+      tp.userData.ownMat = true; tp.renderOrder = 9; g.userData.tag = tp;
+    }
     this._lray = new T.Raycaster().ray; this._inv = new T.Matrix4();
+    return g;
   }
 
   /* ───────── 나침반 ───────── */
@@ -6431,6 +6455,7 @@ class Board3D {
 
   /* ───────── 철가루 · 자기력선 · 자취 ───────── */
   _underMagnet(m, x, y, pad) {
+    if (Array.isArray(m)) { for (const q of m) if (this._underMagnet(q, x, y, pad)) return true; return false; }
     if (!m || !m.present) return false;
     const dx = x - m.x, dy = y - m.y, cs = Math.cos(m.ang), sn = Math.sin(m.ang), lx = dx * cs + dy * sn, ly = -dx * sn + dy * cs;
     return Math.abs(lx) < MAG.L / 2 + pad && Math.abs(ly) < MAG.W / 2 + pad;
@@ -6481,7 +6506,7 @@ class Board3D {
     const out = [], inn = [], yOut = .5, yIn = MAG.H + .32;
     for (const L of ln.list) {
       const src = L.pts; if (!src || src.length < 2) continue;
-      if (L.kind === 'in') { inn.push({ pts: src, y: m && m.present ? yIn : yOut }); continue; }
+      if (L.kind === 'in') { inn.push({ pts: src, y: (Array.isArray(m) ? m.some(q => q && q.present) : m && m.present) ? yIn : yOut }); continue; }
       let cur = null, last = null, prev = null;
       for (let i = 0; i < src.length; i++) {
         const p = src[i], ok = inside(p);
@@ -6519,13 +6544,14 @@ class Board3D {
   /* ───────── 호스트 상태 따라가기 (매 프레임, 바뀐 것만) ───────── */
   _sync(first) {
     const st = this._state(); if (!st) return;
-    const k = this.k, m = st.magnet || null; let magMoved = false;
-    if (this.gMag) {
-      const vis = !!(m && m.present);
-      if (vis !== k.mVis) { k.mVis = vis; this.gMag.visible = vis; magMoved = true; }
-      if (vis && (m.x !== k.mx || m.y !== k.my || m.ang !== k.ma)) { k.mx = m.x; k.my = m.y; k.ma = m.ang; this.gMag.position.set(m.x, 0, m.y); this.gMag.rotation.y = -m.ang; magMoved = true; }
-      if (magMoved) { this.dirty = true; this.shadowDirty = true; }
-    }
+    const k = this.k, ms = st.magnets || (st.magnet ? [st.magnet] : []), m = ms.length > 1 ? ms : (ms[0] || null); let magMoved = false;
+    if (!k.mg) k.mg = [];
+    (this.gMags || []).forEach((gm, i) => {
+      const q = ms[i], c = k.mg[i] || (k.mg[i] = {}), vis = !!(q && q.present);
+      if (vis !== c.vis) { c.vis = vis; gm.visible = vis; magMoved = true; }
+      if (vis && (q.x !== c.x || q.y !== c.y || q.ang !== c.a)) { c.x = q.x; c.y = q.y; c.a = q.ang; gm.position.set(q.x, 0, q.y); gm.rotation.y = -q.ang; if (gm.userData.tag) gm.userData.tag.rotation.y = q.ang; magMoved = true; }
+    });
+    if (magMoved) { this.dirty = true; this.shadowDirty = true; }
     /* 나침반 */
     const cl = st.compasses || [];
     while (this.cmp.length < cl.length) this._addCompass();
@@ -6673,13 +6699,14 @@ class Board3D {
       box.min.set(c.x - rr, 0, c.y - rr); box.max.set(c.x + rr, CMP_H, c.y + rr);
       if (ray.ray.intersectBox(box, hit)) take('compass', i, c.x, c.y);
     }
-    const m = st.magnet;
-    if (this.gMag && m && m.present) {
-      this.gMag.updateMatrixWorld(); this._inv.copy(this.gMag.matrixWorld).invert();
+    const ms = st.magnets || (st.magnet ? [st.magnet] : []);
+    (this.gMags || []).forEach((gm, i) => {
+      const m = ms[i]; if (!m || !m.present) return;
+      gm.updateMatrixWorld(); this._inv.copy(gm.matrixWorld).invert();
       const lr = this._lray.copy(ray.ray).applyMatrix4(this._inv);
       box.min.set(-MAG.L / 2 - pad, 0, -MAG.W / 2 - pad); box.max.set(MAG.L / 2 + pad, MAG.H, MAG.W / 2 + pad);
-      if (lr.intersectBox(box, hit)) { hit.applyMatrix4(this.gMag.matrixWorld); take('magnet', 0, m.x, m.y); }
-    }
+      if (lr.intersectBox(box, hit)) { hit.applyMatrix4(gm.matrixWorld); take('magnet', i, m.x, m.y); }
+    });
     const p = st.probe;
     if (this.gProbe && p && p.on) {
       box.min.set(p.x - 5 - pad, 0, p.y - 4.5 - pad); box.max.set(p.x + 80, 7, p.y + 4.5 + pad);
@@ -6866,8 +6893,8 @@ HAND_EM.src = "data:image/webp;base64,UklGRjY6AQBXRUJQVlA4WAoAAAAQAAAA9wIAAQMAQU
    좌표: 1 유닛 = 1 mm, SVG 좌표(x 오른쪽, y 아래) · 북쪽 = 화면 위(−y)
    자기장 단위: G(가우스). 1 G = 0.1 mT
    ════════════════════════════════════════════════════════════════════ */
-const APP_VERSION = '3.4';
-const APP_DATE = '2026-11-17';
+const APP_VERSION = '3.6';
+const APP_DATE = '2026-11-27';
 
 const EARTH_G = 0.3;                       // 우리나라 지구 자기장 수평 성분 ≈ 0.3 G(30 μT)
 const COIL = { N: 16, a: 22, p: 6, wire: 2.4 };   // 16번 감은 코일 · 반지름 22 mm · 한 바퀴 간격 6 mm → 길이 96 mm
@@ -6985,9 +7012,10 @@ class Field {
 function traceLine(fn, x0, y0, sign, o) {
   const h = o.h || 1.6, maxLen = o.maxLen || 1500, B = o.bounds;
   const dir = (x, y) => { const b = fn(x, y), m = Math.hypot(b[0], b[1]) || 1e-12; return [sign * b[0] / m, sign * b[1] / m]; };
-  const pts = [[x0, y0]]; let x = x0, y = y0, len = 0, closed = false, hit = null;
+  const pts = [[x0, y0]]; let x = x0, y = y0, len = 0, closed = false, hit = null, pk = null;
   while (len < maxLen) {
     const k1 = dir(x, y), k2 = dir(x + h / 2 * k1[0], y + h / 2 * k1[1]), k3 = dir(x + h / 2 * k2[0], y + h / 2 * k2[1]), k4 = dir(x + h * k3[0], y + h * k3[1]);
+    if (o.flip) { if (pk && k1[0] * pk[0] + k1[1] * pk[1] < -0.3) { hit = 'null'; break; } pk = k1; }   // 자기장이 0인 곳을 지나면 방향이 뒤집힌다 → 거기서 멈춘다
     x += h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]); y += h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]); len += h;
     pts.push([x, y]);
     if (x < B[0] || y < B[1] || x > B[2] || y > B[3]) { hit = 'out'; break; }
@@ -7007,6 +7035,37 @@ function coilSeeds(c, n) {
 const wrapAng = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (t) => t * t * (3 - 2 * t);
+/* 두 막대자석: 양 끝(극)의 자리 · 네 꼭짓점 · 겹침(분리축) · 사이 거리 · 마주 보는 극 */
+function magEnds(m) { const u = [Math.cos(m.ang), Math.sin(m.ang)], h = MAG.L / 2; return { N: [m.x + u[0] * h, m.y + u[1] * h], S: [m.x - u[0] * h, m.y - u[1] * h] }; }
+function magCorners(m, pad = 0) {
+  const c = Math.cos(m.ang), s = Math.sin(m.ang), hx = MAG.L / 2 + pad, hy = MAG.W / 2 + pad;
+  return [[hx, hy], [-hx, hy], [-hx, -hy], [hx, -hy]].map(([a, b]) => [m.x + a * c - b * s, m.y + a * s + b * c]);
+}
+function magsOverlap(a, b, pad = 1) {
+  const A = magCorners(a, pad / 2), B = magCorners(b, pad / 2);
+  for (const m of [a, b]) for (const ax of [[Math.cos(m.ang), Math.sin(m.ang)], [-Math.sin(m.ang), Math.cos(m.ang)]]) {
+    const pa = A.map(p => p[0] * ax[0] + p[1] * ax[1]), pb = B.map(p => p[0] * ax[0] + p[1] * ax[1]);
+    if (Math.max(...pa) <= Math.min(...pb) || Math.max(...pb) <= Math.min(...pa)) return false;
+  }
+  return true;
+}
+function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+function magGap(a, b) {        // 두 자석 사이의 가장 짧은 거리 (mm, 겹치면 0)
+  if (magsOverlap(a, b, 0)) return 0;
+  const A = magCorners(a), B = magCorners(b); let d = Infinity;
+  for (let i = 0; i < 4; i++) for (const p of A) d = Math.min(d, segDist(p, B[i], B[(i + 1) % 4]));
+  for (let i = 0; i < 4; i++) for (const p of B) d = Math.min(d, segDist(p, A[i], A[(i + 1) % 4]));
+  return d;
+}
+/* 가까이 있는 극끼리 비교: like = 같은 극끼리 · unlike = 다른 극끼리 · mixed = 비스듬히. par = 나란히(두 쌍이 똑같이 가까움) */
+function pairInfo(a, b) {
+  const A = magEnds(a), B = magEnds(b), d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const nn = d(A.N, B.N), ss = d(A.S, B.S), ns = d(A.N, B.S), sn = d(A.S, B.N), like = Math.min(nn, ss), unlike = Math.min(ns, sn);
+  const kind = like < unlike * 0.8 ? 'like' : unlike < like * 0.8 ? 'unlike' : 'mixed';
+  const par = kind === 'like' ? Math.abs(nn - ss) < 12 : kind === 'unlike' ? Math.abs(ns - sn) < 12 : false;
+  const pa = kind === 'like' ? (nn <= ss ? 'N' : 'S') : kind === 'unlike' ? (ns <= sn ? 'N' : 'S') : null;
+  return { kind, par, pa, pb: kind === 'like' ? pa : kind === 'unlike' ? (pa === 'N' ? 'S' : 'N') : null, A, B };
+}
 function mulberry32(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 /* ════════════════════════════════════════════════════════════════════
@@ -7035,7 +7094,8 @@ class Scene {
     this.host = host;
     this.cfg = { earth: true, compassR: 12, lines: false, filings: false, poles: false, hand: false, trail: false, drag: {}, north: true, wires: true, ...cfg };
     this.F = new Field(); this.F.earth = this.cfg.earth;
-    this.magnet = cfg.magnet ? this.F.addMagnet(cfg.magnet) : null;
+    this.mags = (cfg.magnets || (cfg.magnet ? [cfg.magnet] : [])).map(m => this.F.addMagnet(m));
+    this.magnet = this.mags[0] || null;
     this.coils = (cfg.coils || []).map(c => this.F.addCoil(c));
     this.straight = (cfg.straight || []).map(w => this.F.addWire(w));
     this.flowT = 0; this.lineCache = new Map(); this.trail = []; this.fil = null; this.filAnim = null;
@@ -7051,7 +7111,7 @@ class Scene {
     this.buildTable();
     for (const c of this.coils) this.buildCoil(c);
     for (const w of this.straight) this.buildStraight(w);
-    if (this.magnet) this.buildMagnet();
+    this.mags.forEach(m => this.buildMagnet(m));
     if (cfg.sensor) this.buildProbe(cfg.sensor);
     this.setCompasses(cfg.compasses || []);
     this.applyView();
@@ -7206,9 +7266,9 @@ class Scene {
   probeText() { const v = this.probeValue(); if (v == null) return ''; const a = Math.abs(v) < 0.005 ? 0 : v; return `${a > 0 ? '+' : a < 0 ? '−' : ''}${Math.abs(a).toFixed(2)} mT`; }
 
   /* ── 막대자석 ── */
-  buildMagnet() {
-    const m = this.magnet, L = MAG.L, W = MAG.W, u = this.uid;
-    const g = el('g', { class: 'magnet', tabindex: this.cfg.drag.magnet ? 0 : null, role: this.cfg.drag.magnet ? 'button' : null, 'aria-label': '막대자석 — 끌어서 옮기기, 화살표 키로 이동, [ ] 키로 돌리기' }, this.gMag);
+  buildMagnet(m = this.magnet) {
+    const L = MAG.L, W = MAG.W, u = this.uid;
+    const g = el('g', { class: 'magnet', tabindex: this.cfg.drag.magnet ? 0 : null, role: this.cfg.drag.magnet ? 'button' : null, 'aria-label': m.tag ? `자석 ${m.tag} — 끌어서 옮기기, 화살표 키로 이동, [ ] 키로 돌리기` : '막대자석 — 끌어서 옮기기, 화살표 키로 이동, [ ] 키로 돌리기' }, this.gMag);
     el('rect', { x: -L / 2 + 2.5, y: -W / 2 + 4, width: L, height: W, rx: 2.5, class: 'mag-shadow', filter: `url(#${u}-soft)` }, g);
     el('rect', { x: -L / 2, y: -W / 2, width: L / 2, height: W, rx: 2, fill: `url(#${u}-magS)` }, g);
     el('rect', { x: 0, y: -W / 2, width: L / 2, height: W, rx: 2, fill: `url(#${u}-magN)` }, g);
@@ -7216,13 +7276,15 @@ class Scene {
     el('path', { d: `M0 ${-W / 2}V${W / 2}`, class: 'mag-seam' }, g);
     el('text', { x: L / 4, y: 4.4, class: 'mag-t' }, g).textContent = 'N';
     el('text', { x: -L / 4, y: 4.4, class: 'mag-t' }, g).textContent = 'S';
+    if (m.tag) { m.tagG = el('g', { class: 'mag-tag' }, g); el('circle', { r: 6.2, class: 'mag-tag-c' }, m.tagG); el('text', { y: 3, class: 'mag-tag-t' }, m.tagG).textContent = m.tag; }   // 이름표는 늘 바로 서게
     el('rect', { x: -L / 2 - 3, y: -W / 2 - 3, width: L + 6, height: W + 6, rx: 5, class: 'focus-ring no-cap' }, g);
-    m.g = g;
-    this.placeMagnet();
+    m.g = g; g._mag = m;
+    this.placeMagnet(m);
   }
-  placeMagnet() {
-    const m = this.magnet; if (!m) return;
+  placeMagnet(m = this.magnet) {
+    if (!m) return;
     m.g.setAttribute('transform', `translate(${f1(m.x)} ${f1(m.y)}) rotate(${f1(m.ang * DEG)})`);
+    if (m.tagG) m.tagG.setAttribute('transform', `rotate(${f1(-m.ang * DEG)})`);
     m.g.style.display = m.present ? '' : 'none';
     this.F.moveMagnet(m); this.linesDirty = true; this.dirty = true;
   }
@@ -7377,11 +7439,11 @@ class Scene {
   drawFilings() {
     this.filStamp = (this.filStamp || 0) + 1;
     const f = this.fil; if (!f) return;
-    const m = this.magnet && this.magnet.present ? this.magnet : null;
+    const ms = this.mags.filter(m => m.present);
     let d = '';
     for (let i = 0; i < f.n; i++) {
       const x = f.X[i], y = f.Y[i];
-      if (m) { const dx = x - m.x, dy = y - m.y, lx = dx * Math.cos(m.ang) + dy * Math.sin(m.ang), ly = -dx * Math.sin(m.ang) + dy * Math.cos(m.ang); if (Math.abs(lx) < MAG.L / 2 + 1 && Math.abs(ly) < MAG.W / 2 + 1) continue; }
+      if (ms.length && this.insideMag(x, y, 1)) continue;
       const c = Math.cos(f.A[i]) * f.Ln[i] / 2, s = Math.sin(f.A[i]) * f.Ln[i] / 2;
       d += `M${f1(x - c)} ${f1(y - s)}l${f1(2 * c)} ${f1(2 * s)}`;
     }
@@ -7423,7 +7485,8 @@ class Scene {
     const lines = [];
     const b = this.cfg.board, pad = 260, bounds = b ? [-b.w / 2 - pad, -b.h / 2 - pad, b.w / 2 + pad, b.h / 2 + pad] : [-600, -500, 600, 500];
     const onCoils = this.coils.filter(c => c.on && c.I > 0);
-    if (this.magnet && this.magnet.present) {
+    if (this.mags.length > 1) lines.push(...this.multiMagLines(bounds));
+    else if (this.magnet && this.magnet.present) {
       const m = this.magnet, u = [Math.cos(m.ang), Math.sin(m.ang)], v = [-u[1], u[0]];
       const pN = [m.x + u[0] * (MAG.L / 2 - 4), m.y + u[1] * (MAG.L / 2 - 4)], pS = [m.x - u[0] * (MAG.L / 2 - 4), m.y - u[1] * (MAG.L / 2 - 4)];
       const inside = (x, y) => { const dx = x - m.x, dy = y - m.y, lx = dx * u[0] + dy * u[1], ly = dx * v[0] + dy * v[1]; return Math.abs(lx) < MAG.L / 2 + .5 && Math.abs(ly) < MAG.W / 2 + .5; };
@@ -7469,6 +7532,53 @@ class Scene {
     }
     return lines;
   }
+  /* 막대자석이 둘 이상일 때: 모든 N극 둘레에서 자기장 방향으로, 모든 S극 둘레에서 거꾸로 따라간다.
+     거꾸로 따라간 줄은 판 밖이나 자기장이 0인 곳에서 온 것만 남긴다(N극에서 온 줄은 이미 그렸으므로 겹치지 않게). */
+  multiMagLines(bounds) {
+    const lines = [], G = this.mags.filter(m => m.present).map(m => { const u = [Math.cos(m.ang), Math.sin(m.ang)], d = MAG.L / 2 - 4; return { m, u, v: [-u[1], u[0]], pN: [m.x + u[0] * d, m.y + u[1] * d], pS: [m.x - u[0] * d, m.y - u[1] * d] }; });
+    const inside = (x, y) => this.insideMag(x, y, .5), near = (x, y, k) => G.some(g => Math.hypot(x - g[k][0], y - g[k][1]) < 11);
+    const fn = (x, y) => this.F.src(x, y), n = 18, r0 = 13;
+    for (const [pole, sign, other] of [['pN', 1, 'pS'], ['pS', -1, 'pN']]) {
+      for (const g of G) for (let k = 0; k < n; k++) {
+        const ang = (-1 + (2 * k + 1) / n) * 2.55, ca = Math.cos(ang) * sign, sa = Math.sin(ang);
+        const sx = g[pole][0] + r0 * (g.u[0] * ca + g.v[0] * sa), sy = g[pole][1] + r0 * (g.u[1] * ca + g.v[1] * sa);
+        if (inside(sx, sy)) continue;
+        const tr = traceLine(fn, sx, sy, sign, { h: 1.5, maxLen: 1600, bounds, flip: true, stop: (x, y, len) => len > 4 && (inside(x, y) || near(x, y, other)) });
+        if (sign > 0) lines.push({ pts: tr.pts, sign: 1, kind: 'out' });
+        else if (tr.hit === 'out' || tr.hit === 'null') lines.push({ pts: tr.pts.reverse(), sign: 1, kind: 'back' });
+      }
+    }
+    for (const g of G) for (const off of [-5.5, 0, 5.5]) lines.push({ pts: [[g.pS[0] + g.v[0] * off, g.pS[1] + g.v[1] * off], [g.pN[0] + g.v[0] * off, g.pN[1] + g.v[1] * off]], sign: 1, kind: 'in' });
+    return lines;
+  }
+  insideMag(x, y, pad = .5) {
+    for (const m of this.mags) {
+      if (!m.present) continue;
+      const dx = x - m.x, dy = y - m.y, c = Math.cos(m.ang), s = Math.sin(m.ang);
+      if (Math.abs(dx * c + dy * s) < MAG.L / 2 + pad && Math.abs(-dx * s + dy * c) < MAG.W / 2 + pad) return true;
+    }
+    return false;
+  }
+  /* 자기장이 거의 0인 곳(자기력선이 지나지 않는 곳) — 같은 극끼리 가까우면 그 두 극 사이, 다른 극끼리 나란하면 두 자석 가운데에서 |B|가 가장 작은 자리를 찾는다.
+     같은 극끼리 마주 볼 때는 두 극 사이에, 다른 극끼리 나란히 놓으면 두 자석 가운데에 생긴다 */
+  nullPoints() {
+    const ms = this.mags.filter(m => m.present); if (ms.length !== 2) return [];
+    const P = pairInfo(ms[0], ms[1]), seeds = [];      // 설명하는 두 경우만 표시한다(다른 극끼리 마주 볼 때 판 가장자리 쪽에 생기는 0점은 표시하지 않음)
+    if (P.kind === 'like') for (const [ka, kb] of P.par ? [['N', 'N'], ['S', 'S']] : [[P.pa, P.pb]]) seeds.push([...P.A[ka], ...P.B[kb]]);
+    if (P.kind === 'unlike' && P.par) seeds.push([ms[0].x, ms[0].y, ms[1].x, ms[1].y]);
+    const b = this.cfg.board, mag2 = (x, y) => { const v = this.F.src(x, y); return v[0] * v[0] + v[1] * v[1]; }, out = [];
+    for (const [ax, ay, bx, by] of seeds) {
+      const x0 = (ax + bx) / 2, y0 = (ay + by) / 2, R = Math.hypot(ax - bx, ay - by) / 2 + 12;
+      let x = x0, y = y0, f = mag2(x, y);
+      for (let s = 8; s > 0.2; s /= 2) for (let it = 0; it < 60; it++) {
+        let best = null;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]]) { const nx = x + dx * s, ny = y + dy * s; if (Math.hypot(nx - x0, ny - y0) > R) continue; const g = mag2(nx, ny); if (g < f && (!best || g < best[2])) best = [nx, ny, g]; }
+        if (!best) break; [x, y, f] = best;
+      }
+      if (Math.sqrt(f) < 0.25 && (!b || (Math.abs(x) < b.w / 2 - 4 && Math.abs(y) < b.h / 2 - 4)) && !this.insideMag(x, y, 4) && !out.some(q => Math.hypot(q[0] - x, q[1] - y) < 4)) out.push([x, y]);
+    }
+    return out;
+  }
   drawLines() {
     this.linesDirty = false; this.gLines.textContent = ''; this.lineStamp = (this.lineStamp || 0) + 1;
     if (!this.cfg.lines) { this.line3d = null; return; }
@@ -7494,15 +7604,19 @@ class Scene {
       for (const s of marks) {
         let i = cum.findIndex(v => v >= s); if (i < 1) i = 1; if (i >= P.length) continue;
         const p = P[i - 1], q = P[i];
-        let dirSign = 1; if (L.kind === 'coil') { const c = this.coils.find(cc => cc.on); dirSign = this.coils.length > 1 ? 1 : c.dir; }
-        arrows += dirSign > 0 ? arrowAt(p, q) : arrowAt(q, p);
-        A3.push(dirSign > 0 ? [p[0], p[1], q[0] - p[0], q[1] - p[1]] : [q[0], q[1], p[0] - q[0], p[1] - q[1]]);
+        /* 점들은 이미 실제 자기장 방향(코일 전류 방향 dir 포함)으로 이어져 있다 → 화살표는 p → q 그대로 (v3.6: 예전엔 dir로 한 번 더 뒤집어 전선을 바꿔도 화살표가 그대로였음) */
+        arrows += arrowAt(p, q);
+        A3.push([p[0], p[1], q[0] - p[0], q[1] - p[1]]);
       }
     }
     this.line3d = { list: lines, arrows: A3 };
     el('path', { d, class: 'fl' }, this.gLines);
     if (dIn) el('path', { d: dIn, class: 'fl fl-in' }, this.gLines);
     el('path', { d: arrows, class: 'fl-ar' }, this.gLines);
+    if (this.cfg.nullMark) for (const p of this.nullPoints()) {
+      el('circle', { cx: f1(p[0]), cy: f1(p[1]), r: 4.2, class: 'null-ring' }, this.gLines);
+      el('text', { x: f1(p[0]), y: f1(p[1] - 7.5), class: 'null-t' }, this.gLines).textContent = '자기장 ≈ 0';
+    }
   }
 
   /* ── 자취 (나침반을 옮긴 자리마다 바늘 방향을 남김) ── */
@@ -7534,8 +7648,8 @@ class Scene {
         if (this.cfg.wires) for (const tx of [c.x - 70, c.x + 70]) { const dx = x - tx, dy = y - (c.y + 70), dd = Math.hypot(dx, dy), need = r + 9; if (dd < need) { x = tx + dx / (dd || 1) * need; y = c.y + 70 + dy / (dd || 1) * need; } }
         if (this.cfg.wires) { const lx = c.x - 70, rx = c.x + 70; for (const wx of [lx, rx]) if (Math.abs(x - wx) < r + 2 && y > c.y + c.a + 6 && y < c.y + 70) x = wx + Math.sign(x - wx || 1) * (r + 2); }
       }
-      const m = this.magnet;
-      if (m && m.present) {
+      for (const m of this.mags) {
+        if (!m.present) continue;
         const ux = Math.cos(m.ang), uy = Math.sin(m.ang), dx = x - m.x, dy = y - m.y;
         let lx = dx * ux + dy * uy, ly = -dx * uy + dy * ux; const hx = MAG.L / 2 + r + 1, hy = MAG.W / 2 + r + 1;
         if (Math.abs(lx) < hx && Math.abs(ly) < hy) { if (hx - Math.abs(lx) < hy - Math.abs(ly)) lx = Math.sign(lx || 1) * hx; else ly = Math.sign(ly || 1) * hy; x = m.x + lx * ux - ly * uy; y = m.y + lx * uy + ly * ux; }
@@ -7565,8 +7679,8 @@ class Scene {
         drag = o.predict ? { kind: 'rot', o } : { kind: 'cmp', o, dx: o.x - p.x, dy: o.y - p.y };
         if (o.predict) { o.th = Math.atan2(p.y - o.y, p.x - o.x); this.placeCompass(o); o.moved = true; this.cfg.onChange?.('predict', o); }
         cg.classList.add('lift'); cg.parentNode.appendChild(cg);
-      } else if (mg && this.cfg.drag.magnet && this.magnet.present) {
-        drag = { kind: 'mag', dx: this.magnet.x - p.x, dy: this.magnet.y - p.y }; mg.classList.add('lift');
+      } else if (mg && mg._mag && this.cfg.drag.magnet && mg._mag.present) {
+        const m = mg._mag; drag = { kind: 'mag', m, dx: m.x - p.x, dy: m.y - p.y }; mg.classList.add('lift');
       } else {
         const b = this.cfg.board;   // 빈 판을 누르면 = 판을 톡 친다(호스트가 철가루를 뿌렸을 때만 받는다)
         if (this.cfg.onBoardTap && b && Math.abs(p.x) <= b.w / 2 && Math.abs(p.y) <= b.h / 2) this.cfg.onBoardTap(p.x, p.y);
@@ -7578,7 +7692,7 @@ class Scene {
       if (!drag) return; const p = this.toLocal(e);
       if (drag.kind === 'rot') { drag.o.th = Math.atan2(p.y - drag.o.y, p.x - drag.o.x); this.placeCompass(drag.o); this.cfg.onChange?.('predict', drag.o); return; }
       if (drag.kind === 'cmp') { const [x, y] = this.constrain(drag.o, p.x + drag.dx, p.y + drag.dy); drag.o.x = x; drag.o.y = y; this.placeCompass(drag.o); if (this.cfg.trail) this.addTrail(drag.o); this.dirty = true; this.cfg.onChange?.('move', drag.o); }
-      if (drag.kind === 'mag') { this.moveMagnetTo(p.x + drag.dx, p.y + drag.dy); }
+      if (drag.kind === 'mag') { this.moveMagnetTo(p.x + drag.dx, p.y + drag.dy, drag.m); }
       if (drag.kind === 'probe') { this.moveProbe(p.x + drag.dx, p.y + drag.dy); }
     });
     const end = () => { if (!drag) return; svg.querySelectorAll('.lift').forEach(n => n.classList.remove('lift')); const k = drag.kind; drag = null; this.dragging = false; this.cfg.onChange?.(k + '-end'); };
@@ -7592,8 +7706,9 @@ class Scene {
         if (o.predict && K) { const turn = (K[0] || -K[1]) * (e.shiftKey ? 5 : 15) / DEG; o.th = wrapAng(o.th + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -Math.abs(turn) : Math.abs(turn))); o.moved = true; this.placeCompass(o); this.cfg.onChange?.('predict', o); e.preventDefault(); return; }
         if (K && this.cfg.drag.compass) { const [x, y] = this.constrain(o, o.x + K[0] * step, o.y + K[1] * step); o.x = x; o.y = y; this.placeCompass(o); if (this.cfg.trail) this.addTrail(o); this.dirty = true; this.cfg.onChange?.('move', o); this.cfg.onChange?.('cmp-end'); e.preventDefault(); }
       } else if (mg && this.cfg.drag.magnet) {
-        if (K) { this.moveMagnetTo(this.magnet.x + K[0] * step, this.magnet.y + K[1] * step); this.cfg.onChange?.('mag-end'); e.preventDefault(); }
-        if (e.key === '[' || e.key === ']') { this.rotateMagnet((e.key === ']' ? 15 : -15) / DEG); e.preventDefault(); }
+        const m = mg._mag || this.magnet;
+        if (K) { this.moveMagnetTo(m.x + K[0] * step, m.y + K[1] * step, m); this.cfg.onChange?.('mag-end'); e.preventDefault(); }
+        if (e.key === '[' || e.key === ']') { this.rotateMagnet((e.key === ']' ? 15 : -15) / DEG, true, m); e.preventDefault(); }
       }
     });
   }
@@ -7602,16 +7717,41 @@ class Scene {
     for (const c of this.coils) if (Math.abs(nx - c.x) <= c.L / 2 + 4) { const dy = ny - c.y, ady = Math.abs(dy), lo = c.a - 4, hi = c.a + 4; if (ady > lo && ady < hi) ny = c.y + Math.sign(dy || 1) * (ady - lo < hi - ady ? lo : hi); }
     p.x = nx; p.y = ny; this.placeProbe(); this.cfg.onChange?.('probe', p);
   }
-  moveMagnetTo(x, y) {
-    const m = this.magnet, b = this.cfg.board, ext = Math.abs(Math.cos(m.ang)) * MAG.L / 2 + Math.abs(Math.sin(m.ang)) * MAG.W / 2 + 2, eyt = Math.abs(Math.sin(m.ang)) * MAG.L / 2 + Math.abs(Math.cos(m.ang)) * MAG.W / 2 + 2;
+  clampMag(m, x, y) {
+    const b = this.cfg.board, ext = Math.abs(Math.cos(m.ang)) * MAG.L / 2 + Math.abs(Math.sin(m.ang)) * MAG.W / 2 + 2, eyt = Math.abs(Math.sin(m.ang)) * MAG.L / 2 + Math.abs(Math.cos(m.ang)) * MAG.W / 2 + 2;
     m.x = clamp(x, -b.w / 2 + ext, b.w / 2 - ext); m.y = clamp(y, -b.h / 2 + eyt, b.h / 2 - eyt);
-    this.placeMagnet(); this.shoveCompasses(); this.cfg.onChange?.('mag', m);
   }
-  rotateMagnet(da, animate = true) {
-    const m = this.magnet; if (!m || !m.present) return;
+  /* 자석 옮기기 — 자석이 여럿이면 서로 겹치지 않게: 겹치는 곳으로 끌면 닿는 데까지 다가가고, 남은 만큼은 한 축으로 미끄러진다 */
+  moveMagnetTo(x, y, m = this.magnet) {
+    if (this.mags.length > 1) {
+      const px = m.x, py = m.y, put = (nx, ny) => { this.clampMag(m, nx, ny); return !this.magHit(m); };
+      if (!put(x, y)) {
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 12; i++) { const md = (lo + hi) / 2; if (put(px + (x - px) * md, py + (y - py) * md)) lo = md; else hi = md; }
+        const bx = px + (x - px) * lo, by = py + (y - py) * lo;
+        if (!(put(x, by) || put(bx, y) || put(bx, by) || put(px, py))) this.unstick(m);
+      }
+    } else this.clampMag(m, x, y);
+    this.placeMagnet(m); this.shoveCompasses(); this.cfg.onChange?.('mag', m);
+  }
+  magHit(m) { return this.mags.some(q => q !== m && q.present && m.present && magsOverlap(m, q)); }
+  /* 돌리다가 다른 자석과 겹치면 떨어질 때까지 서로 밀어낸다(판 끝에 막히면 상대 자석을 민다) */
+  unstick(m) {
+    for (let it = 0; it < 300 && this.magHit(m); it++) {
+      for (const q of this.mags) {
+        if (q === m || !q.present || !magsOverlap(m, q)) continue;
+        let dx = m.x - q.x, dy = m.y - q.y; const d = Math.hypot(dx, dy); if (d < 1e-6) { dx = 1; dy = 0; } else { dx /= d; dy /= d; }
+        const ox = m.x, oy = m.y; this.clampMag(m, m.x + dx, m.y + dy);
+        if (Math.abs(m.x - ox) + Math.abs(m.y - oy) < 0.3) { this.clampMag(q, q.x - dx, q.y - dy); this.placeMagnet(q); }
+      }
+    }
+  }
+  rotateMagnet(da, animate = true, m = this.magnet) {
+    if (!m || !m.present) return;
+    if (this.magAnim) { const P = this.magAnim, pm = P.m || this.magnet; pm.ang = wrapAng(P.to); this.magAnim = null; this.moveMagnetTo(pm.x, pm.y, pm); }   // 돌던 것은 먼저 끝까지 돌려 둔다
     const target = m.ang + da;
-    if (!animate || RM()) { m.ang = target; this.moveMagnetTo(m.x, m.y); this.cfg.onChange?.('mag-end'); return; }
-    this.magAnim = { from: m.ang, to: target, t: 0, T: Math.min(0.6, 0.25 + Math.abs(da) * 0.12) };
+    if (!animate || RM()) { m.ang = target; this.moveMagnetTo(m.x, m.y, m); this.cfg.onChange?.('mag-end'); return; }
+    this.magAnim = { m, from: m.ang, to: target, t: 0, T: Math.min(0.6, 0.25 + Math.abs(da) * 0.12) };
     this.dirty = true;
   }
 
@@ -7630,9 +7770,9 @@ class Scene {
   step(dt) {
     let busy = false;
     if (this.magAnim) {
-      const A = this.magAnim; A.t += dt; const k = clamp(A.t / A.T, 0, 1), e = 1 - Math.pow(1 - k, 3);
-      this.magnet.ang = A.from + (A.to - A.from) * e; this.moveMagnetTo(this.magnet.x, this.magnet.y);
-      if (k >= 1) { this.magAnim = null; this.magnet.ang = wrapAng(this.magnet.ang); this.placeMagnet(); this.cfg.onChange?.('mag-end'); }
+      const A = this.magAnim, M = A.m || this.magnet; A.t += dt; const k = clamp(A.t / A.T, 0, 1), e = 1 - Math.pow(1 - k, 3);
+      M.ang = A.from + (A.to - A.from) * e; this.moveMagnetTo(M.x, M.y, M);
+      if (k >= 1) { this.magAnim = null; M.ang = wrapAng(M.ang); this.placeMagnet(M); this.cfg.onChange?.('mag-end'); }
       busy = true;
     }
     if (this.handRot && this.handTarget != null && this.handRot.cur !== this.handTarget) {
@@ -7687,7 +7827,10 @@ class Scene {
         if (c.g.eflow && this.cfg.charge === 'e') { c.eT = ((c.eT || 0) + dt * (5 + c.I * 5) * c.dir) % 1000; c.g.eflow.forEach(p => p.style.strokeDashoffset = f1(c.eT)); } }
       busy = true;
     }
-    if (this.linesDirty) this.drawLines();
+    if (this.linesDirty) {
+      const now = performance.now();
+      if (this.mags.length < 2 || now - (this.lineT || 0) > 70) { this.drawLines(); this.lineT = performance.now(); } else busy = true;
+    }
     if (this.dirty) { this.dirty = false; this.cfg.onFrame?.(); }
     return busy;
   }
@@ -8177,6 +8320,13 @@ const THEORY = [
     fig: host => new Scene(host, { board: { w: 300, h: 180 }, region: [-150, -84, 300, 168], lines: true, north: false, compassR: 12, magnet: { x: 0, y: 0, ang: 0 }, compasses: [[-86, -52], [0, -56], [86, -52], [-128, 0], [128, 0], [-86, 52], [0, 56], [86, 52]].map(([x, y]) => ({ x, y })), ariaLabel: '막대자석 주위의 나침반과 자기력선' }),
   },
   {
+    id: 'two', k: '자석', title: '두 자석 사이의 자기력선',
+    def: '자석 두 개를 가까이 두면 두 자석의 자기장이 합쳐져 하나의 자기장이 돼요. 마주 보는 극이 같은지 다른지에 따라 자기력선의 모양이 크게 달라져요.',
+    pts: ['다른 극끼리(N극–S극) 마주 보면 자기력선이 한 자석의 N극에서 나와 다른 자석의 S극으로 이어져요. 두 자석은 서로 끌어당겨요.', '같은 극끼리(N극–N극, S극–S극) 마주 보면 자기력선이 서로 밀어내듯 옆으로 휘어지고, 두 자석 사이에 자기력선이 지나지 않는 곳(자기장이 거의 0인 곳)이 생겨요. 두 자석은 서로 밀어내요.', '자석이 둘이어도 자기력선은 N극에서 나와 S극으로 들어가고, 서로 교차하거나 갈라지지 않아요.'],
+    link: '‘두 자석’ 화면에서 놓는 방법을 바꾸며 자기력선을 비교해 보세요. 그림은 N극끼리 마주 본 모습이에요.',
+    fig: host => new Scene(host, { board: { w: 300, h: 180 }, region: [-150, -84, 300, 168], lines: true, north: false, earth: false, nullMark: true, magnets: twoPlace('NN', 40).map(m => ({ ...m, tag: null })), ariaLabel: '같은 극(N극–N극)끼리 마주 본 두 막대자석의 자기력선' }),
+  },
+  {
     id: 'oersted', k: '전류', title: '전류가 만드는 자기장',
     def: '전류가 흐르는 전선 주위에는 자기장이 생겨요. 덴마크의 과학자 외르스테드가 실험 중에 전선 옆 나침반 바늘이 움직이는 것을 보고 발견했어요.',
     pts: ['전류가 흐를 때만 자기장이 생겨요. 전류를 끊으면 나침반 바늘은 다시 북쪽을 가리켜요.', '전류의 방향을 바꾸면 자기장의 방향도 반대로 바뀌어요.', '나침반 바늘도 작은 자석이라서 자기장 속에서 자기력을 받아 돌아가요.'],
@@ -8234,6 +8384,8 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   camera: '<path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.6"/>',
   magnet: '<rect x="2.5" y="8.5" width="19" height="7" rx="1.5"/><path d="M12 8.5v7"/><path d="M15.5 10.5v3M17.5 10.5v3" stroke-width="1.4"/>',
+  magnets: '<rect x="1.8" y="4.5" width="20.4" height="5.6" rx="1.3"/><rect x="1.8" y="13.9" width="20.4" height="5.6" rx="1.3"/><path d="M12 4.5v5.6M12 13.9v5.6"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M12 5.2l2.6 6.8L12 18.8 9.4 12z"/>',
   coil: '<path d="M2.5 16.5H5M19 16.5h2.5"/><path d="M5 16.5V10a2 2 0 0 1 4 0v6.5M9 10a2 2 0 0 1 4 0v6.5M13 10a2 2 0 0 1 4 0v6.5M17 10a2 2 0 0 1 2 2v4.5"/>',
   clip: '<path d="M9 7.5v8.5a3 3 0 0 0 6 0V5.5a2 2 0 0 0-4 0V15"/>',
   pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
@@ -8290,6 +8442,7 @@ function mirror() {
 /* ── 상태 ── */
 const SCREENS = [
   { id: 'magnet', label: '막대자석', icon: 'magnet', title: '막대자석 주위의 자기장', short: '막대자석의 자기장', stage: 'stageMagnet', ar: 1.3 },
+  { id: 'two', label: '두 자석', icon: 'magnets', title: '두 막대자석 사이의 자기장', short: '두 자석의 자기장', stage: 'stageTwo', ar: 1.3 },
   { id: 'coil', label: '코일', icon: 'coil', title: '전류가 흐르는 코일 주위의 자기장', short: '코일 주위의 자기장', stage: 'stageCoil', ar: 1.2 },
   { id: 'electro', label: '전자석', icon: 'clip', title: '전자석이 클립·자석에 작용하는 힘', short: '전자석의 힘', stage: 'stageElectro', ar: 1.62 },
   { id: 'quiz', label: '탐구 질문', icon: 'pen', title: '탐구 질문' },
@@ -8300,7 +8453,9 @@ if (!SCREEN_BY[S.screen]) S.screen = 'magnet';
 const MAG0 = { lines: false, filings: false, tapped: false, trail: false, earth: true, layout: 'ring' };
 const CO0 = { on: false, I: 2, dir: 1, lines: false, filings: false, tapped: false, poles: false, hand: false, sensor: false, earth: true, tOn: 0, charge: 'cur' };
 const EM0 = { on: false, I: 2, dir: 1, core: false, poles: false, lines: false, target: 'clip', face: 'S', tOn: 0, charge: 'cur' };
-const MAGV = { ...MAG0 }, CO = { ...CO0 }, EMS = { ...EM0 };
+const TW0 = { lines: true, filings: false, tapped: false, compass: false, trail: false, earth: true, layout: 'NS', gap: 40 };
+const MAGV = { ...MAG0 }, TWV = { ...TW0 }, CO = { ...CO0 }, EMS = { ...EM0 };
+const benchSt = (id = S.screen) => id === 'magnet' ? MAGV : id === 'two' ? TWV : id === 'coil' ? CO : EMS;
 let sensorRec = store.get('sensorRec', []), clipRec = store.get('clipRec', []);
 let answers = store.get('answers', {}), revisions = store.get('revisions', {}), locks = store.get('locks', {}), hints = store.get('hints', {}), seen = store.get('seen', {});
 const scenes = {}, minis = {};
@@ -8354,6 +8509,20 @@ const MAG_LAYOUTS = {
   ring: [[-92, -60], [0, -64], [92, -60], [-124, 0], [124, 0], [-92, 60], [0, 64], [92, 60]].map(([x, y]) => ({ x, y })),
   one: [{ x: 84, y: -40 }],
 };
+/* 두 자석 배치: A(왼쪽·위) · B(오른쪽·아래), gap = 두 자석 사이 거리(mm). ang 0 = N극이 동쪽(오른쪽) */
+const TWO_LAYOUTS = {
+  NS: { par: false, a: 0, b: 0, label: 'N극–S극' },            // [S N]  [S N]
+  NN: { par: false, a: 0, b: Math.PI, label: 'N극–N극' },      // [S N]  [N S]
+  SS: { par: false, a: Math.PI, b: 0, label: 'S극–S극' },      // [N S]  [S N]
+  PS: { par: true, a: 0, b: 0, label: '나란히 · 같은 방향' },
+  PO: { par: true, a: 0, b: Math.PI, label: '나란히 · 반대 방향' },
+};
+const TWO_GAP = [10, 90], TWO_CMP = { x: 0, y: -74 };
+function twoPlace(key, gap) {
+  const L = TWO_LAYOUTS[key] || TWO_LAYOUTS.NS;
+  if (L.par) { const d = gap / 2 + MAG.W / 2; return [{ x: 0, y: -d, ang: L.a, tag: 'A' }, { x: 0, y: d, ang: L.b, tag: 'B' }]; }
+  const d = gap / 2 + MAG.L / 2; return [{ x: -d, y: 0, ang: L.a, tag: 'A' }, { x: d, y: 0, ang: L.b, tag: 'B' }];
+}
 const COIL_Y = -12;
 const COIL_COMPASSES = [[-50, -44], [0, -44], [50, -44], [-74, 0], [74, 0], [-40, 46], [0, 46], [40, 46]].map(([x, y]) => ({ x, y: COIL_Y + y, th: -Math.PI / 2 }));
 function makeScene(id) {
@@ -8368,6 +8537,14 @@ function makeScene(id) {
       ariaLabel: '위에서 본 아크릴판 위의 막대자석과 나침반', onChange: magChanged, onBoardTap: (x, y) => boardTap('magnet', x, y),
     });
     sc.settle();
+  } else if (id === 'two') {
+    sc = new Scene(host, {
+      board: { w: 300, h: 200 }, region: [-160, -110, 320, 220], regionNarrow: [-154, -106, 308, 212], seed: 13,
+      magnets: twoPlace(TWV.layout, clamp(TWV.gap, ...TWO_GAP)), drag: { magnet: true, compass: true }, compasses: TWV.compass ? [{ ...TWO_CMP }] : [],
+      lines: TWV.lines, filings: TWV.filings, trail: TWV.trail, earth: TWV.earth, nullMark: true,
+      ariaLabel: '위에서 본 아크릴판 위의 막대자석 두 개(A, B)', onChange: twoChanged, onBoardTap: (x, y) => boardTap('two', x, y),
+    });
+    sc.shoveCompasses(); sc.settle();
   } else if (id === 'coil') {
     sc = new Scene(host, {
       board: { w: 270, h: 212 }, region: [-146, -117, 292, 230], regionNarrow: [-140, -114, 280, 224], seed: 11,
@@ -8389,6 +8566,10 @@ function magChanged(k) {
   if (k === 'mag' || k === 'mag-end') { MAGV.tapped = false; }
   if (k.endsWith('-end')) { syncObs(); syncChip(); }
 }
+function twoChanged(k) {
+  if (k === 'mag' || k === 'mag-end') { TWV.tapped = false; flash.until = 0; }   // 배치가 바뀌면 이전 안내 문장(배치 이름)은 맞지 않으므로 지운다
+  if (k.endsWith('-end')) { syncPanel(); syncObs(); syncChip(); }
+}
 function coilChanged(k) { if (k === 'probe') syncReadouts(true); if (k.endsWith('-end')) syncObs(); }
 
 /* ═══════════ 화면 전환 ═══════════ */
@@ -8408,7 +8589,7 @@ function go(id) {
   $('#bench').style.setProperty('--stage-ar', sc.ar);
   $('#sceneTitle').innerHTML = `<span class="t-long">${sc.title}</span><span class="t-short">${sc.short}</span>`;
   if (id !== 'electro' && amp.on) amp.end();
-  const amB = $('.am-open'); if (amB) amB.hidden = id === 'magnet';   // 막대자석 화면에는 손 법칙이 필요 없다
+  const amB = $('.am-open'); if (amB) amB.hidden = id === 'magnet' || id === 'two';   // 막대자석 화면에는 손 법칙이 필요 없다
   if (!scenes[id]) makeScene(id);
   renderPanel();
   flash = { text: '', until: 0 };
@@ -8452,6 +8633,27 @@ function renderPanel() {
         ${tog('filings', MAGV.filings, 'filings', '철가루 뿌리기', '뿌린 뒤 판을 눌러 톡톡 쳐요')}
         <div class="row" id="tapRow" ${MAGV.filings ? '' : 'hidden'}><button class="btn" data-act="tap">${icon('tap')}<span>판 톡톡 치기</span></button></div>
         ${tog('earth', MAGV.earth, 'earth', '지구 자기장', '끄면 자석의 자기장만 남아요')}</section>`;
+  } else if (id === 'two') {
+    const b = k => `<button data-twl="${k}" aria-pressed="false">${twoMini(k)}<span>${TWO_LAYOUTS[k].label.replace('나란히 · ', '')}</span></button>`;
+    const mc = (tag, k) => `<div class="mag-ctl" role="group" aria-label="자석 ${tag}"><span class="mag-badge" aria-hidden="true">${tag}</span><button class="btn" data-act="${k}Rot">${icon('rotate')}<span>90° 돌리기</span></button><button class="btn" data-act="${k}Flip">${icon('swap')}<span>N·S 뒤집기</span></button></div>`;
+    P.innerHTML = `<section class="sec"><div class="sec-h"><h3>두 자석 놓기</h3><button class="linkbtn" data-theory="two">${icon('book')}원리</button></div>
+        <p class="sub-lbl">마주 보기</p>
+        <div class="twl" role="group" aria-label="두 자석을 마주 보게 놓기">${b('NS')}${b('NN')}${b('SS')}</div>
+        <p class="sub-lbl" style="margin-top:10px">나란히 놓기</p>
+        <div class="twl two-col" role="group" aria-label="두 자석을 나란히 놓기">${b('PS')}${b('PO')}</div>
+        <div class="field-row" style="margin-top:12px"><div class="lbl"><label for="gapRange">두 자석 사이 거리</label><output id="gapOut" for="gapRange">${TWV.gap}<span class="unit">mm</span></output></div>
+          <input type="range" id="gapRange" min="${TWO_GAP[0]}" max="${TWO_GAP[1]}" step="1" value="${clamp(TWV.gap, ...TWO_GAP)}" aria-valuetext="${TWV.gap} mm"></div></section>
+      <section class="sec"><div class="sec-h"><h3>자석 돌리기</h3></div>
+        ${mc('A', 'a')}${mc('B', 'b')}
+        <p class="hint" style="margin-top:10px">자석은 끌어서 옮겨요. 키보드는 Tab으로 고르고 방향키로 옮기며, <kbd>[</kbd> <kbd>]</kbd>로 돌려요.</p></section>
+      <section class="sec"><div class="sec-h"><h3>보기</h3></div>
+        ${tog('lines', TWV.lines, 'lines', '자기력선', '두 자석 사이에서 이어지는지, 밀려나는지 보세요')}
+        ${tog('filings', TWV.filings, 'filings', '철가루 뿌리기', '뿌린 뒤 판을 눌러 톡톡 쳐요')}
+        <div class="row" id="tapRow" ${TWV.filings ? '' : 'hidden'}><button class="btn" data-act="tap">${icon('tap')}<span>판 톡톡 치기</span></button></div>
+        ${tog('compass', TWV.compass, 'compass', '나침반 놓기', '끌고 다니며 바늘의 N극 방향을 봐요')}
+        ${tog('trail', TWV.trail, 'trail', '나침반 자취', '옮긴 자리마다 바늘 방향을 남겨요')}
+        <div class="row" id="trailRow" ${TWV.trail ? '' : 'hidden'}><button class="btn ghost" data-act="clearTrail">${icon('trash')}<span>자취 지우기</span></button></div>
+        ${tog('earth', TWV.earth, 'earth', '지구 자기장', '나침반에만 영향을 줘요')}</section>`;
   } else if (id === 'coil') {
     P.innerHTML = `<section class="sec">${psuHtml(CO, true)}</section>
       ${chargeHtml(CO)}
@@ -8488,8 +8690,42 @@ function renderPanel() {
   renderRecords();
   syncPanel();
 }
+/* 배치 단추의 작은 그림: 빨강 = N극, 파랑 = S극 */
+function twoMini(k) {
+  const L = TWO_LAYOUTS[k], bar = (x, y, w, ang) => { const n = ang ? 'ms' : 'mn', s = ang ? 'mn' : 'ms', h = w / 2; return `<rect class="${s}" x="${x}" y="${y}" width="${h}" height="7" rx="1"/><rect class="${n}" x="${x + h}" y="${y}" width="${h}" height="7" rx="1"/><text class="ml" x="${x + h / 2}" y="${y + 5.3}">${ang ? 'N' : 'S'}</text><text class="ml" x="${x + h * 1.5}" y="${y + 5.3}">${ang ? 'S' : 'N'}</text>`; };
+  return `<svg viewBox="0 0 62 22" aria-hidden="true">${L.par ? bar(11, 2, 40, L.a) + bar(11, 13, 40, L.b) : bar(1, 7.5, 28, L.a) + bar(33, 7.5, 28, L.b)}</svg>`;
+}
+/* 지금 놓인 모양이 어느 배치와 같은지 (끌거나 돌려 달라지면 '') */
+function twoMatch() {
+  const sc = scenes.two; if (!sc) return '';
+  const [a, b] = sc.mags, g = magGap(a, b);
+  for (const key in TWO_LAYOUTS) { const P = twoPlace(key, g); if ([a, b].every((m, i) => Math.hypot(m.x - P[i].x, m.y - P[i].y) < 1.5 && Math.abs(wrapAng(m.ang - P[i].ang)) < 0.02)) return key; }
+  return '';
+}
+function twoNote(P) {   // 관찰 문장 · 결과 저장에 함께 쓰는 설명
+  if (P.kind === 'unlike') return P.par ? '다른 극끼리예요. 자기력선이 한 자석의 N극에서 바로 옆 자석의 S극으로 이어져 두 자석을 한 바퀴 도는 모양이 되고, 두 자석 사이 가운데는 자기장이 거의 0이에요. 실제로는 두 자석이 서로 끌어당겨요.' : '다른 극끼리예요. 자기력선이 한 자석의 N극에서 나와 다른 자석의 S극으로 이어져요. 실제로는 두 자석이 서로 끌어당겨요.';
+  if (P.kind === 'like') return P.par ? '같은 극끼리예요. 양 끝의 극 근처에서 자기력선이 서로 밀어내듯 벌어지고, 두 자석 사이에서는 자기력선이 같은 방향으로 나란히 지나가요. 실제로는 두 자석이 서로 밀어내요.' : '같은 극끼리예요. 자기력선이 서로 밀어내듯 휘어지고, 두 자석 사이에 자기력선이 지나지 않는 곳(자기장 ≈ 0)이 생겨요. 실제로는 두 자석이 서로 밀어내요.';
+  return '자기력선은 언제나 N극에서 나와 S극으로 들어가고, 서로 교차하지 않아요. ‘두 자석 놓기’에서 배치를 골라 비교해 보세요.';
+}
+function twoWhat(P) {
+  if (P.kind === 'like' && P.par) return 'N극은 N극끼리, S극은 S극끼리 나란히 있어요';
+  if (P.kind === 'unlike' && P.par) return '한 자석의 N극 옆에 다른 자석의 S극이 나란히 있어요';
+  if (P.kind === 'mixed') return '두 자석이 비스듬히 놓였어요';
+  return `자석 A의 ${P.pa}극과 자석 B의 ${P.pb}극이 마주 보아요`;
+}
+function syncGap() {
+  const sc = scenes.two; if (!sc || S.screen !== 'two') return;
+  const g = Math.round(magGap(sc.mags[0], sc.mags[1])), o = $('#gapOut'), r = $('#gapRange');
+  if (o) o.innerHTML = `${g}<span class="unit">mm</span>`;
+  if (r && document.activeElement !== r) { r.value = clamp(g, ...TWO_GAP); r.setAttribute('aria-valuetext', `${g} mm`); }
+}
 function syncPanel() {
   const id = S.screen;
+  if (id === 'two' && scenes.two) {
+    const cur = twoMatch();
+    $$('[data-twl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.twl === cur));
+    syncGap();
+  }
   if (id === 'magnet') {
     const m = scenes.magnet && scenes.magnet.magnet, b = $('#presentBtn');
     if (b && m) { b.setAttribute('aria-pressed', !m.present); b.innerHTML = `${icon('magnet')}<span>${m.present ? '자석 치우기' : '자석 다시 놓기'}</span>`; }
@@ -8504,12 +8740,12 @@ function syncPanel() {
     const w = $('#wireTxt'); if (w) w.innerHTML = wiringText(st);
   }
   $$('.tog').forEach(t => {
-    const k = t.dataset.tog, st = S.screen === 'magnet' ? MAGV : S.screen === 'coil' ? CO : EMS;
+    const k = t.dataset.tog, st = benchSt();
     if (k in st) t.setAttribute('aria-checked', !!st[k]);
     else if (k === 'chCur' || k === 'chE') t.setAttribute('aria-checked', st.charge === (k === 'chCur' ? 'cur' : 'e'));
   });
-  const tr = $('#trailRow'); if (tr) tr.hidden = !MAGV.trail;
-  const tp = $('#tapRow'); if (tp) tp.hidden = !(S.screen === 'magnet' ? MAGV.filings : CO.filings);
+  const tr = $('#trailRow'); if (tr) tr.hidden = !benchSt().trail;
+  const tp = $('#tapRow'); if (tp) tp.hidden = !benchSt().filings;
   for (const id in bdView.v) { const V = bdView.v[id]; if (V.tip) setT(V.tip, bdView.tipText(id)); }
   const ss = $('#sensorSec'); if (ss) ss.hidden = !CO.sensor;
 }
@@ -8520,6 +8756,7 @@ function syncChip() {
   const c = $('#stateChip'); if (!c) return;
   let on = false, t = '';
   if (S.screen === 'magnet') { const m = scenes.magnet.magnet; t = m.present ? `자석 N극 → ${dirWord(m.ang)}쪽` : '자석 없음'; }
+  else if (S.screen === 'two') { const [a, b] = scenes.two.mags, P = pairInfo(a, b); t = `${P.kind === 'like' ? '같은 극끼리' : P.kind === 'unlike' ? '다른 극끼리' : '비스듬히'} · ${Math.round(magGap(a, b))} mm`; }
   else { const st = S.screen === 'coil' ? CO : EMS; on = st.on; t = st.on ? `스위치 닫힘 · ${fixA(st.I)} A` : '스위치 열림'; }
   c.classList.toggle('on', on); setT(c.querySelector('span'), t);
 }
@@ -8532,6 +8769,12 @@ function obsText() {
     if (MAGV.filings) return '판을 톡톡 치자 철가루가 자석 둘레에 곡선을 그리며 늘어섰어요. 자석을 옮기면 한 번 더 쳐 보세요.';
     if (MAGV.layout === 'one') return MAGV.trail ? '나침반을 바늘 N극이 가리키는 쪽으로 조금씩 옮겨 보세요. 남은 화살표를 이으면 자기력선이 돼요.' : '나침반을 끌고 다니며 바늘이 어떻게 도는지 보세요. ‘나침반 자취’를 켜면 지나간 자리에 방향이 남아요.';
     return '나침반 바늘의 N극(빨간 쪽)이 가리키는 방향이 그 자리의 자기장 방향이에요. 자석이나 나침반을 끌어 옮겨 보세요.';
+  }
+  if (S.screen === 'two') {
+    const [a, b] = scenes.two.mags, P = pairInfo(a, b), what = twoWhat(P);
+    if (TWV.filings && !TWV.tapped) return '철가루를 뿌렸어요. 판을 톡톡 누르거나 ‘판 톡톡 치기’를 눌러 두 자석 사이에 철가루가 어떻게 늘어서는지 보세요.';
+    if (!TWV.lines && !TWV.filings) return `${what}. ‘자기력선’을 켜서 두 자석 사이의 자기장 모양을 보세요.`;
+    return P.kind === 'mixed' ? `${what}. ${twoNote(P)}` : `${what} — ${twoNote(P)}`;
   }
   if (S.screen === 'coil') {
     if (!CO.on) return CO.earth ? '스위치가 열려 있어 코일에 전류가 흐르지 않아요. 나침반 바늘은 모두 북쪽을 가리켜요 — ‘스위치 닫기’를 눌러 보세요.' : '스위치가 열려 있어요. 지구 자기장을 꺼 두어 바늘이 처음 방향 그대로 멈춰 있어요.';
@@ -8561,6 +8804,7 @@ function syncObs() { setT($('#obs'), obsText()); }
 let readT = 0;
 function syncReadouts(force) {
   const now = performance.now(); if (!force && now - readT < 120) return; readT = now;
+  if (S.screen === 'two') { syncGap(); return; }
   if (S.screen === 'coil' && scenes.coil) {
     const sc = scenes.coil, d = sc.meanDeflection() || 0;
     setT($('#mVal'), `${Math.round(d)}°`);
@@ -8670,16 +8914,16 @@ const emView = {
 /* ── 막대자석·코일 보기: 3D 입체(기본) ↔ 위에서 보기. 물리·끌기 제약은 위에서 본 장면(Scene)이 맡고 3D는 그 상태를 그린다 ── */
 const bdView = {
   v: {},   // id → { host, sw, cam, tip, b3, failed, mode }
-  st(id) { return id === 'coil' ? CO : MAGV; },
+  st(id) { return benchSt(id); },
   tipText(id) {
-    if (id === 'magnet' ? MAGV.filings : CO.filings) return '판을 톡 누르면 철가루가 흔들리며 늘어서요 · 빈 곳을 끌면 돌아가요';
+    if (this.st(id).filings) return '판을 톡 누르면 철가루가 흔들리며 늘어서요 · 빈 곳을 끌면 돌아가요';
     return id === 'coil' ? '빈 곳을 끌면 돌아가고, 나침반·센서는 끌어서 옮겨요' : '빈 곳을 끌면 돌아가고, 자석·나침반은 끌어서 옮겨요';
   },
   state(id) {
     const sc = scenes[id]; if (!sc) return null;
     const st = this.st(id);
     return {
-      board: sc.cfg.board, earth: !!st.earth, magnet: sc.magnet, compasses: sc.compasses,
+      board: sc.cfg.board, earth: !!st.earth, magnet: sc.magnet, magnets: sc.mags, compasses: sc.compasses,
       filings: { on: !!sc.cfg.filings, stamp: sc.filStamp || 0, ...(sc.fil || { n: 0 }) },
       lines: { on: !!sc.cfg.lines, stamp: sc.lineStamp || 0, list: sc.line3d ? sc.line3d.list : [], arrows: sc.line3d ? sc.line3d.arrows : [] },
       trail: { on: !!sc.cfg.trail, stamp: sc.trailStamp || 0, list: sc.trail },
@@ -8692,7 +8936,8 @@ const bdView = {
   drag(id, e) {
     const sc = scenes[id]; if (!sc || S.screen !== id) return;
     const end = e.phase === 'end';
-    if (e.kind === 'magnet' && sc.magnet && sc.magnet.present && sc.cfg.drag.magnet) { if (end) sc.cfg.onChange?.('mag-end'); else sc.moveMagnetTo(e.x, e.y); }
+    const mq = e.kind === 'magnet' ? (sc.mags[e.i] || sc.magnet) : null;
+    if (mq && mq.present && sc.cfg.drag.magnet) { if (end) sc.cfg.onChange?.('mag-end'); else sc.moveMagnetTo(e.x, e.y, mq); }
     else if (e.kind === 'compass' && sc.cfg.drag.compass) {
       const o = sc.compasses[e.i]; if (!o) return;
       if (end) { sc.cfg.onChange?.('cmp-end'); return; }
@@ -8703,7 +8948,7 @@ const bdView = {
     let V = this.v[id];
     const stage = $('#' + SCREEN_BY[id].stage);
     if (!V) {
-      V = this.v[id] = { mode: store.get('bdMode-' + id, '3d') };
+      V = this.v[id] = { mode: store.get('bdMode-' + id, id === 'two' ? '2d' : '3d') };   // 두 자석은 자기력선 모양이 잘 보이게 위에서 보기로 시작
       V.host = document.createElement('div'); V.host.className = 'e3d-host'; stage.prepend(V.host);
       V.sw = document.createElement('div'); V.sw.className = 'em-viewsw'; V.sw.setAttribute('role', 'group'); V.sw.setAttribute('aria-label', '보기 방식');
       V.sw.innerHTML = `<button data-bdv="3d" data-bdid="${id}">3D 입체</button><button data-bdv="2d" data-bdid="${id}">위에서 보기</button>`;
@@ -8716,12 +8961,12 @@ const bdView = {
     if (!V.b3 && !V.failed && typeof Board3D === 'function') {
       try {
         V.b3 = new Board3D(V.host, {
-          kind: id, getState: () => this.state(id), onDrag: e => this.drag(id, e),
+          kind: id === 'two' ? 'magnet' : id, getState: () => this.state(id), onDrag: e => this.drag(id, e),
           onSwitchClick: () => { if (S.screen === 'coil') setSwitch(!CO.on); },
           onBoardTap: (x, y) => boardTap(id, x, y),
           theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', reduced: RM(), compassFace: typeof COMPASS_FACE === 'string' ? COMPASS_FACE : null,
           hand: typeof HAND_EM === 'object' ? { src: HAND_EM.src, anchor: { u: HAND_EM.ax / HAND_EM.iw, v: HAND_EM.ay / HAND_EM.ih }, widthMm: HAND_EM.w3d || HAND_EM.w } : null,
-          ariaLabel: id === 'coil' ? '3D 코일 실험 장치 — 아크릴판을 꿰뚫고 감긴 코일, 나침반, 전원 장치의 (+)극과 (−)극, 스위치. 끌거나 방향키로 돌려 볼 수 있어요.' : '3D 막대자석 실험 — 아크릴판 위의 막대자석과 나침반. 끌거나 방향키로 돌려 볼 수 있어요.',
+          ariaLabel: id === 'coil' ? '3D 코일 실험 장치 — 아크릴판을 꿰뚫고 감긴 코일, 나침반, 전원 장치의 (+)극과 (−)극, 스위치. 끌거나 방향키로 돌려 볼 수 있어요.' : id === 'two' ? '3D 두 막대자석 실험 — 아크릴판 위의 막대자석 A와 B. 끌거나 방향키로 돌려 볼 수 있어요.' : '3D 막대자석 실험 — 아크릴판 위의 막대자석과 나침반. 끌거나 방향키로 돌려 볼 수 있어요.',
         });
         if (!V.b3.ok) { try { V.b3.destroy(); } catch (e) { } V.b3 = null; V.failed = true; }
       } catch (err) { console.error(err); V.b3 = null; V.failed = true; }
@@ -8739,7 +8984,7 @@ const bdView = {
   setMode(id, m) {
     const V = this.v[id]; if (!V) return;
     V.mode = m; store.set('bdMode-' + id, m); this.apply(id);
-    say(m === '3d' ? (id === 'coil' ? '3D 입체로 보고 있어요. 장치를 돌려 보며 판 위아래로 감긴 코일과 나침반을 살펴보세요.' : '3D 입체로 보고 있어요. 장치를 돌려 보고, 자석과 나침반을 끌어 옮겨 보세요.') : '위에서 내려다본 모습이에요.');
+    say(m === '3d' ? (id === 'coil' ? '3D 입체로 보고 있어요. 장치를 돌려 보며 판 위아래로 감긴 코일과 나침반을 살펴보세요.' : id === 'two' ? '3D 입체로 보고 있어요. 장치를 돌려 보고, 자석을 끌어 옮겨 보세요. 자기장이 0인 곳 표시는 위에서 보기에서 보여요.' : '3D 입체로 보고 있어요. 장치를 돌려 보고, 자석과 나침반을 끌어 옮겨 보세요.') : '위에서 내려다본 모습이에요.');
   },
   setCam(id, v) { const V = this.v[id]; if (V && V.b3) { V.b3.setView(v); V.cam.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.bdcam === v)); } },
   theme(t) { for (const V of Object.values(this.v)) if (V.b3) V.b3.set({ theme: t }); },
@@ -8842,6 +9087,20 @@ function toggleView(k) {
     if (k === 'trail' && !MAGV.trail) sc.clearTrail();
     sc.set({ [k]: MAGV[k] });
     if (k === 'earth') sc.shoveCompasses();
+  } else if (id === 'two') {
+    TWV[k] = !TWV[k];
+    const sc = scenes.two;
+    if (k === 'trail' && TWV.trail && !TWV.compass) TWV.compass = true;      // 자취는 나침반이 있어야 남는다
+    if (k === 'compass' && !TWV.compass) TWV.trail = false;
+    if (k === 'compass' || k === 'trail') {
+      if (sc.compasses.length !== (TWV.compass ? 1 : 0)) { sc.setCompasses(TWV.compass ? [{ ...TWO_CMP }] : []); sc.shoveCompasses(); }
+      if (!TWV.trail) sc.clearTrail();
+      sc.set({ trail: TWV.trail });
+    } else {
+      if (k === 'filings') { TWV.tapped = false; if (TWV.filings) { sc.fil = null; sc.filPath && sc.filPath.remove(); sc.filPath = null; } }
+      sc.set({ [k]: TWV[k] });
+      if (k === 'earth') sc.shoveCompasses();
+    }
   } else if (id === 'coil') {
     CO[k] = !CO[k];
     const sc = scenes.coil;
@@ -8871,25 +9130,61 @@ function clearProbeLane() {
 function tapBoard(at) {
   const sc = scenes[S.screen]; if (!sc.tapFilings) return;
   sc.tapFilings(at);
-  if (S.screen === 'magnet') MAGV.tapped = true; else CO.tapped = true;
+  benchSt().tapped = true;
   syncObs();
 }
 /* 판(위에서 보기 · 3D)을 직접 누르면 = 판 톡톡 치기 — 철가루를 뿌렸을 때만 */
 let lastBoardTap = 0;
 function boardTap(id, x, y) {
-  if (S.screen !== id || !(id === 'magnet' ? MAGV.filings : CO.filings)) return;
+  if (S.screen !== id || !benchSt(id).filings) return;
   const now = performance.now(); if (now - lastBoardTap < 140) return; lastBoardTap = now;
   tapBoard({ x, y });
 }
 function resetBench() {
   const id = S.screen;
   if (id === 'magnet') Object.assign(MAGV, MAG0);
+  if (id === 'two') Object.assign(TWV, TW0);
   if (id === 'coil') Object.assign(CO, CO0);
   if (id === 'electro') { amp.end(); Object.assign(EMS, EM0, { target: EMS.target }); }
   makeScene(id); renderPanel(); syncAll();
   toast('실험대를 처음 상태로 돌렸어요. 기록과 답안은 그대로예요.');
 }
+/* 두 자석: 배치 고르기 · 사이 거리 · 자석별 돌리기 */
+function setTwoLayout(key) {
+  const sc = scenes.two; if (!sc || !TWO_LAYOUTS[key]) return;
+  TWV.layout = key; TWV.tapped = false;
+  const P = twoPlace(key, clamp(Math.round(magGap(sc.mags[0], sc.mags[1])) || TWV.gap, ...TWO_GAP));
+  sc.magAnim = null;
+  sc.mags.forEach((m, i) => { m.ang = P[i].ang; m.x = P[i].x; m.y = P[i].y; sc.placeMagnet(m); });
+  sc.shoveCompasses();
+  const L = TWO_LAYOUTS[key];
+  say(L.par ? `두 자석을 ${L.label.replace('나란히 · ', '')}으로 나란히 놓았어요. 두 자석 옆과 끝에서 자기력선이 어떻게 달라지는지 보세요.` : `두 자석의 ${L.label === 'N극–S극' ? 'N극과 S극' : L.label.replace('–', '과 ')}이 마주 보게 놓았어요. 두 자석 사이의 자기력선을 보세요.`);
+  syncAll();
+}
+function setGap(g) {
+  const sc = scenes.two; if (!sc) return;
+  const [a, b] = sc.mags; let ux = b.x - a.x, uy = b.y - a.y; const d0 = Math.hypot(ux, uy) || 1; ux /= d0; uy /= d0;
+  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  const at = D => magGap({ x: mx - ux * D / 2, y: my - uy * D / 2, ang: a.ang }, { x: mx + ux * D / 2, y: my + uy * D / 2, ang: b.ang });
+  let lo = 0, hi = 460; for (let i = 0; i < 36; i++) { const md = (lo + hi) / 2; if (at(md) < g) lo = md; else hi = md; }   // 중심을 잇는 선을 따라 벌리거나 좁힌다
+  sc.magAnim = null;
+  a.x = mx - ux * hi / 2; a.y = my - uy * hi / 2; b.x = mx + ux * hi / 2; b.y = my + uy * hi / 2;
+  sc.clampMag(a, a.x, a.y); sc.clampMag(b, b.x, b.y); if (sc.magHit(a)) sc.unstick(a);
+  sc.placeMagnet(a); sc.placeMagnet(b); sc.shoveCompasses();
+  TWV.gap = g; TWV.tapped = false; flash.until = 0;
+  const o = $('#gapOut'); if (o) o.innerHTML = `${Math.round(magGap(a, b))}<span class="unit">mm</span>`;
+  $('#gapRange')?.setAttribute('aria-valuetext', `${Math.round(magGap(a, b))} mm`);
+  clearTimeout(setGap.t); setGap.t = setTimeout(() => { syncPanel(); syncChip(); syncObs(); }, 160);
+}
+function twoAct(a) {
+  const sc = scenes.two, [A, B] = sc.mags, m = a[0] === 'a' ? A : B;
+  if (a === 'aRot' || a === 'bRot') { sc.rotateMagnet(Math.PI / 2, true, m); TWV.tapped = false; }
+  if (a === 'aFlip' || a === 'bFlip') { sc.rotateMagnet(Math.PI, true, m); TWV.tapped = false; }
+  if (a === 'clearTrail') sc.clearTrail(); else flash.until = 0;
+  syncAll();
+}
 function magnetAct(a) {
+  if (S.screen === 'two') { twoAct(a); return; }
   const sc = scenes.magnet, m = sc.magnet;
   if (a === 'rot90' && m.present) { sc.rotateMagnet(Math.PI / 2); MAGV.tapped = false; }
   if (a === 'flip' && m.present) { sc.rotateMagnet(Math.PI); MAGV.tapped = false; }
@@ -9071,6 +9366,7 @@ function openHelp() {
   const body = `<div class="help-doc">
     <h3>이렇게 써요</h3>
     <ol><li><b>막대자석</b> — 처음에는 <b>3D 입체</b>로 보여요(빈 곳을 끌면 돌아가고, ‘위에서 보기’로 바꿀 수 있어요). 자석과 나침반을 끌어 옮기며 바늘의 N극(빨간 쪽)이 가리키는 방향을 봐요. ‘자기력선’, ‘철가루 뿌리기 → 판 톡톡 치기(판을 직접 눌러도 돼요)’, ‘1개로 따라가기 + 나침반 자취’로 자기장의 모양을 찾아요.</li>
+    <li><b>두 자석</b> — 막대자석 A·B를 ‘N극–S극’, ‘N극–N극’, ‘S극–S극’으로 마주 보게 놓거나 ‘나란히’ 놓고 자기력선을 비교해요(처음부터 켜져 있고, <b>위에서 보기</b>로 시작해요). ‘두 자석 사이 거리’로 간격을 바꾸고, 자석을 끌어 옮기거나 ‘90° 돌리기’, ‘N·S 뒤집기’로 놓는 방법을 바꿔요. 자기장이 거의 0인 곳이 생기면(같은 극끼리 마주 볼 때, 다른 극끼리 나란히 놓을 때) 점선 원으로 보여 줘요. ‘철가루 뿌리기’, ‘나침반 놓기’로도 확인할 수 있어요.</li>
     <li><b>코일</b> — 3D 입체에서는 아크릴판을 꿰뚫고 감긴 코일을 판 위아래로 돌려 보고, 전원 장치의 (+)극·(−)극과 스위치(눌러서 켜고 끔)도 볼 수 있어요. 오른쪽 전원 장치에서 ‘스위치 닫기’를 누르고, ‘전류 세기’와 ‘전선 바꾸어 연결’을 바꾸며 나침반 바늘을 봐요. ‘N극·S극 보기’, ‘오른손 법칙’, ‘자기 센서’로 확인해요. ‘전하의 이동’에서 <b>전류의 방향</b>(화살표)과 <b>전자의 이동 방향</b>(파란 점)을 하나씩 켜서 비교해요 — 둘은 함께 켜지지 않아요.</li>
     <li><b>전자석</b> — 실에 매단 클립을 코일 끝 가까이 두고 스위치를 닫아요. 전류 세기와 ‘철심 넣기’를 바꾸며 ‘끌려간 거리’를 기록해요. ‘막대자석’을 고르면 전선 연결과 자석 방향을 바꾸며 인력·척력을 비교해요. ‘자기력선’으로 자기장 모양도 볼 수 있어요. 처음에는 <b>3D 입체</b>로 보여요 — 끌어서 돌려 보면 전원 장치의 <b>(+)극·(−)극</b>과 스위치가 보이고, 3D 스위치를 눌러도 켜고 끌 수 있어요. 눈금을 읽을 때는 ‘옆에서 보기’를 눌러요. 위의 ‘앙페르 오른손 법칙’을 누르면 전류의 방향을 보고 N극이 어느 쪽 끝인지 예측한 뒤, 오른손 그림으로 확인해요.</li>
     <li><b>탐구 질문</b> — 간이 실험을 해 보고 내 문장으로 답해요. 모범 답안을 열면 처음 답안 잠금 · 아래에 다시 쓰기.</li></ol>
@@ -9081,6 +9377,7 @@ function openHelp() {
     <h3>모형의 조건과 한계</h3>
     <ul><li>나침반 바늘은 자석·코일·전선이 만든 자기장과 지구 자기장(우리나라 수평 성분 약 0.3 G = 30 μT, 북쪽)을 더한 방향을 따라 돌고, 자기장이 셀수록 빨리 돌아 흔들리다 멈춰요.</li>
     <li>막대자석: 100 × 20 mm, N극 끝에서 50 mm 떨어진 곳이 약 25 G(2.5 mT)인 페라이트 자석 정도로 두었어요.</li>
+    <li>두 자석: 두 막대자석은 판에 고정해 두었어요. 실제로는 다른 극끼리는 서로 끌어당기고 같은 극끼리는 밀어내서 움직여요. 자기장은 두 자석 각각의 자기장을 더해 계산했고, 자석끼리 서로의 자성을 바꾸는 효과는 넣지 않았어요. ‘자기장 ≈ 0’ 표시는 지구 자기장을 빼고 두 자석이 만든 자기장이 거의 0인 곳(0.25 G 아래)이에요.</li>
     <li>코일: 반지름 22 mm로 16번 감은 코일(길이 96 mm)이에요. 자기장은 원형 전류의 공식을 16번 더해 계산했고, 전류는 0.5~3.0 A예요. 실제 교과서 코일과 감은 수·크기가 달라 바늘이 돌아가는 각도는 다를 수 있어요.</li>
     <li>자기 센서는 지구 자기장을 빼고 코일이 만든 자기장 중 코일 축 방향 성분만 mT(1 mT = 10 G)로 보여 줘요.</li>
     <li>자기력선은 자기장의 방향을 따라 그린 설명 그림이에요. 코일의 자기력선 수는 전류 세기에 맞춰 늘려 그려 촘촘함으로 세기를 나타냈어요.</li>
@@ -9122,7 +9419,7 @@ function confirmWipe(swap) {
         student = { sid: '', name: '', asked: false, keep: false };
         Object.keys(minis).forEach(k => { minis[k].sc.destroy(); delete minis[k]; });
         quizBuilt = false; $('#quiz').innerHTML = '';
-        Object.assign(MAGV, MAG0); Object.assign(CO, CO0); Object.assign(EMS, EM0);
+        Object.assign(MAGV, MAG0); Object.assign(TWV, TW0); Object.assign(CO, CO0); Object.assign(EMS, EM0);
         Object.keys(scenes).forEach(k => { scenes[k].destroy(); delete scenes[k]; });
         closeModal(); go('magnet');
         toast(swap ? '다음 학생이 시작할 수 있어요' : '모든 학습 기록을 지웠어요');
@@ -9196,6 +9493,14 @@ function statusLines() {
     return {
       cond: `${m.present ? `막대자석 N극 → ${dirWord(m.ang)}쪽` : '막대자석 치움'} · 나침반 ${sc.compasses.length}개 · 지구 자기장 ${MAGV.earth ? '켬' : '끔'}${views.length ? ' · 보기: ' + views.join(', ') : ''}`,
       state: `나침반 바늘 N극 방향: ${sc.compasses.map((o, i) => `${i + 1}번 ${dirWord(o.th)}`).join(' · ')}`,
+    };
+  }
+  if (S.screen === 'two') {
+    const sc = scenes.two, [a, b] = sc.mags, P = pairInfo(a, b);
+    const views = [TWV.lines && '자기력선', TWV.filings && (TWV.tapped ? '철가루(판을 친 뒤)' : '철가루'), TWV.compass && '나침반', TWV.trail && '나침반 자취'].filter(Boolean);
+    return {
+      cond: `막대자석 2개 · 자석 A N극 → ${dirWord(a.ang)}쪽 · 자석 B N극 → ${dirWord(b.ang)}쪽 · 두 자석 사이 거리 ${Math.round(magGap(a, b))} mm · 지구 자기장 ${TWV.earth ? '켬' : '끔'}${views.length ? ' · 보기: ' + views.join(', ') : ''}`,
+      state: `${twoWhat(P)}${P.kind === 'mixed' ? '' : ' — ' + twoNote(P).replace(/ 실제로는.*$/, '')}${sc.compasses.length ? ` · 나침반 바늘 N극 ${dirWord(sc.compasses[0].th)}쪽` : ''}`,
     };
   }
   if (S.screen === 'coil') {
@@ -9385,6 +9690,7 @@ function bind() {
     if (d.bdcam) { bdView.setCam(d.bdid, d.bdcam); return; }
     if (d.emt) { if (EMS.target !== d.emt) { EMS.target = d.emt; EMS.face = 'S'; makeScene('electro'); renderPanel(); syncAll(); say(d.emt === 'magnet' ? '막대자석을 실에 매달았어요. 스위치를 닫고 자석이 끌려가는지 밀려나는지 보세요.' : '클립을 실에 매달았어요.'); } return; }
     if (t.id === 'faceBtn') { EMS.face = EMS.face === 'S' ? 'N' : 'S'; scenes.electro.set({ face: EMS.face }); emView.set3d({ face: EMS.face }); const f = $('#faceTxt'); if (f) f.innerHTML = `코일 쪽을 향한 자석의 극: <b>${EMS.face}극</b>`; say(`자석을 뒤집었어요 — 이제 ${EMS.face}극이 코일 쪽을 향해요.`); syncAll(); return; }
+    if (d.twl) { setTwoLayout(d.twl); return; }
     if (d.layout) { if (MAGV.layout !== d.layout) { MAGV.layout = d.layout; scenes.magnet.setCompasses(MAG_LAYOUTS[d.layout]); scenes.magnet.clearTrail(); $$('[data-layout]').forEach(b => b.setAttribute('aria-pressed', b.dataset.layout === MAGV.layout)); if (d.layout === 'one' && !MAGV.trail) toggleView('trail'); syncAll(); } return; }
     if (d.act === 'reset') { resetBench(); return; }
     if (d.act === 'tap') { tapBoard(); return; }
@@ -9409,6 +9715,7 @@ function bind() {
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.id === 'iRange') { setCurrent(+t.value); return; }
+    if (t.id === 'gapRange') { setGap(+t.value); return; }
     if (t.dataset.mini && t.type === 'range') { miniAct(t.closest('.mini').dataset.q, t.dataset.mini, t.value, t); return; }
     const m = t.id.match(/^(ans|rv)-(q\d)$/);
     if (m) {
@@ -9565,7 +9872,7 @@ const $=id=>document.getElementById(id),d=$('amLab');
 let mode='wire',cur=1,showHand=true,showField=true;
 const open=document.createElement('button');open.className='tool am-open';open.textContent='✋ 앙페르 오른손 법칙';open.setAttribute('aria-haspopup','dialog');
 (document.querySelector('.bench-head')||document.querySelector('.top')).append(open);
-open.hidden=S.screen==='magnet';
+open.hidden=S.screen==='magnet'||S.screen==='two';
 window.openAmLab=()=>{d.showModal();render()};
 open.addEventListener('click',()=>{if(S.screen==='electro'){amp.start();return}d.showModal();render()});$('amClose').onclick=()=>d.close();d.addEventListener('close',()=>open.focus());
 const f1=v=>Math.round(v*10)/10;
