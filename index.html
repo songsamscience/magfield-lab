@@ -6893,7 +6893,7 @@ HAND_EM.src = "data:image/webp;base64,UklGRjY6AQBXRUJQVlA4WAoAAAAQAAAA9wIAAQMAQU
    좌표: 1 유닛 = 1 mm, SVG 좌표(x 오른쪽, y 아래) · 북쪽 = 화면 위(−y)
    자기장 단위: G(가우스). 1 G = 0.1 mT
    ════════════════════════════════════════════════════════════════════ */
-const APP_VERSION = '3.6';
+const APP_VERSION = '3.7';
 const APP_DATE = '2026-11-27';
 
 const EARTH_G = 0.3;                       // 우리나라 지구 자기장 수평 성분 ≈ 0.3 G(30 μT)
@@ -7087,6 +7087,7 @@ const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* 나침반 바늘: 회전력 ∝ |B|·sin(각 차이), 감쇠가 있는 흔들림 (평형 방향은 정확히 자기장 방향) */
 const K_TORQUE = 67, ZETA = 0.2, C_MIN = 1.4;
+const FLIP_COS = Math.cos(170 * Math.PI / 180), FLIP_SIN = Math.sin(170 * Math.PI / 180);   // 바늘이 자기장과 170° 넘게 어긋나면 170°일 때의 돌림힘을 준다
 
 class Scene {
   constructor(host, cfg) {
@@ -7788,7 +7789,8 @@ class Scene {
       const tgt = Math.atan2(b[1], b[0]), w0 = Math.sqrt(K_TORQUE * mag), damp = Math.max(C_MIN, 2 * ZETA * w0);
       const d0 = wrapAng(tgt - o.th); if (Math.abs(d0) < 2e-4 && Math.abs(o.w) < 2e-3) continue;
       const nSub = Math.min(40, Math.ceil(dt * w0 * 5)), h = dt / nSub;
-      for (let s = 0; s < nSub; s++) { const d = wrapAng(tgt - o.th); o.w += (K_TORQUE * mag * Math.sin(d) - damp * o.w) * h; o.th += o.w * h; }
+      /* 바늘이 자기장과 거의 반대(170° 넘게)로 서면 sin ≈ 0이라 거꾸로 선 채 멈춰 버린다 — 실제 바늘은 거꾸로 균형을 잡지 못하므로 170°일 때만큼의 돌림힘을 준다 (v3.7) */
+      for (let s = 0; s < nSub; s++) { const d = wrapAng(tgt - o.th); let sn = Math.sin(d); if (Math.cos(d) < FLIP_COS) sn = (sn > 0 || (sn === 0 && o.w >= 0) ? 1 : -1) * Math.max(Math.abs(sn), FLIP_SIN); o.w += (K_TORQUE * mag * sn - damp * o.w) * h; o.th += o.w * h; }
       o.th = wrapAng(o.th); o.nd.setAttribute('transform', `rotate(${f1(o.th * DEG)})`); busy = true;
     }
     if (this.filAnim) {
